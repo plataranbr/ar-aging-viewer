@@ -1,1940 +1,1616 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>AR Aging Viewer</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Finance Monitoring Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <style>
-  @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap');
+  :root{
+    --bg:#EDECEA; --panel:#ffffff; --ink:#1A1A1A; --muted:#7A7A75;
+    --line:#E2E0DC; --navy:#1E3A6E; --navy-soft:#E8EDF5;
+    /* badge confidence */
+    --ok:#2E7D52; --we:#C9A227; --all:#D9822B; --none:#C0392B;
+    --eventonly:#5B4B9E; --skip:#8A8A85;
+    /* aktual vs forecast */
+    --actual:#1E3A6E; --forecast:#9AA9C4; --budget:#C9A227;
+    --radius:10px;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-size:14px;line-height:1.45}
+  button{font-family:inherit;cursor:pointer}
+  .hidden{display:none!important}
+  .muted{color:var(--muted)}
+  .right{text-align:right}
 
-  :root {
-    --bg: #F4F2EE;
-    --surface: #FFFFFF;
-    --surface2: #F8F7F4;
-    --border: #E4E1D8;
-    --border2: #D0CCBF;
-    --text: #1A1814;
-    --text2: #6B6760;
-    --text3: #A8A49C;
-    --accent: #2D6A4F;
-    --accent-bg: #EAF3EE;
-    --danger: #9B2335;
-    --danger-bg: #FCEEF0;
-    --warning: #7A4F00;
-    --warning-bg: #FFF4E0;
-    --info: #1B4E8A;
-    --info-bg: #EBF2FB;
-    --neutral: #4A4640;
-    --neutral-bg: #F0EEE8;
-    --shadow: 0 1px 3px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04);
-    --shadow-md: 0 4px 16px rgba(0,0,0,0.08);
-  }
+  /* ===== LOGIN ===== */
+  #login{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:var(--bg);z-index:50}
+  .login-card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:32px;width:320px;box-shadow:0 4px 24px rgba(0,0,0,.06)}
+  .login-card h1{font-size:18px;margin-bottom:4px}
+  .login-card p{color:var(--muted);font-size:13px;margin-bottom:20px}
+  .login-card label{display:block;font-size:12px;font-weight:600;margin-bottom:6px}
+  .login-card input{width:100%;padding:11px;border:1px solid var(--line);border-radius:8px;font-size:18px;letter-spacing:4px;text-align:center}
+  .login-card button{width:100%;margin-top:16px;padding:12px;background:var(--navy);color:#fff;border:none;border-radius:8px;font-weight:600;font-size:14px}
+  .login-card button:disabled{opacity:.5}
+  .login-err{color:var(--none);font-size:13px;margin-top:12px;min-height:18px;text-align:center}
 
-  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  /* ===== HEADER ===== */
+  header{position:sticky;top:0;background:var(--panel);border-bottom:1px solid var(--line);z-index:30}
+  .hbar{display:flex;align-items:center;gap:16px;padding:12px 20px;flex-wrap:wrap}
+  .brand{font-weight:700;font-size:15px}
+  .brand small{display:block;font-weight:400;color:var(--muted);font-size:12px}
+  .kpis{display:flex;gap:10px;margin-left:auto;flex-wrap:wrap}
+  .kpi{background:#F6F5F2;border:1px solid var(--line);border-radius:8px;padding:8px 14px;min-width:120px;text-align:right}
+  .kpi .k-label{font-size:11px;color:#5B5B56;text-transform:uppercase;letter-spacing:.04em;font-weight:600}
+  .kpi .k-val{font-size:17px;font-weight:700;margin-top:2px}
+  .kpi.accent{background:#F6F5F2;border-color:var(--line)}
+  .kpi.accent .k-label{color:rgba(0,0,0,.55)}
+  .who{font-size:12px;color:var(--muted)}
+  .who button{margin-left:8px;background:none;border:1px solid var(--line);border-radius:6px;padding:4px 10px;color:var(--ink)}
+  .filterbar{display:flex;gap:14px;align-items:center;padding:12px 20px;background:#F2F1EF;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  /* ==== kontrol filter seragam (Revenue + COGS) ==== */
+  .filterbar select,.cogs-filter select,.cogs-filter .udbtn,.cogs-filter input[type=date],.cogs-filter input[type=number]{
+    height:34px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:#fff;
+    font-size:13px;font-weight:600;color:var(--ink);cursor:pointer;box-sizing:border-box}
+  .filterbar select:focus,.cogs-filter select:focus,.cogs-filter input:focus,.cogs-filter .udbtn:focus{outline:2px solid var(--navy);outline-offset:1px}
+  .filterbar label,.cogs-filter label{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
+  .fgroup{display:inline-flex;align-items:center;gap:7px}
+  .cogs-filter .fsep{width:1px;height:24px;background:var(--line);display:inline-block}
 
-  body {
-    font-family: 'DM Sans', sans-serif;
-    background: var(--bg);
-    color: var(--text);
-    min-height: 100vh;
-    font-size: 14px;
-    line-height: 1.6;
-  }
+  /* ===== LAYOUT ===== */
+  main{max-width:1200px;margin:0 auto;padding:20px}
+  .section{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);margin-bottom:18px;overflow:hidden}
+  .sec-head{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--line)}
+  .sec-head h2{font-size:14px;font-weight:700}
+  .sec-head .eyebrow{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+  .sec-body{padding:16px 18px}
+  .collapse-btn{background:none;border:1px solid var(--line);border-radius:6px;padding:4px 10px;font-size:12px}
 
-  /* HEADER */
-  .header {
-    background: var(--surface);
-    border-bottom: 1px solid var(--border);
-    padding: 0 32px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    height: 60px;
-    position: sticky;
-    top: 0;
-    z-index: 100;
-  }
-  .header-brand {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-  .brand-icon {
-    width: 32px; height: 32px;
-    background: var(--accent);
-    border-radius: 8px;
-    display: flex; align-items: center; justify-content: center;
-  }
-  .brand-icon svg { width: 16px; height: 16px; stroke: white; fill: none; stroke-width: 2; }
-  .brand-name { font-size: 15px; font-weight: 600; color: var(--text); letter-spacing: -0.3px; }
-  .brand-sub { font-size: 12px; color: var(--text3); margin-left: 8px; }
-  .header-date { font-family: 'DM Mono', monospace; font-size: 12px; color: var(--text3); }
+  .chart-wrap{position:relative;height:300px}
+  .legend{display:flex;gap:16px;font-size:12px;color:var(--muted);margin-top:10px;flex-wrap:wrap}
+  .legend span{display:inline-flex;align-items:center;gap:6px}
+  .swatch{width:14px;height:4px;border-radius:2px;display:inline-block}
+  .swatch.dash{background:repeating-linear-gradient(90deg,var(--forecast) 0 4px,transparent 4px 7px);height:4px}
 
-  /* MAIN */
-  .main { padding: 28px 32px; max-width: 1400px; margin: 0 auto; }
+  /* ===== TABLE (Section C) ===== */
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+  th:first-child,td:first-child{text-align:left}
+  th{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em;font-weight:600;position:sticky;top:0;background:var(--panel)}
+  td.clickable{cursor:pointer;color:var(--navy);text-decoration:underline dotted;text-underline-offset:2px}
+  td.clickable:hover{background:var(--navy-soft)}
+  .badge{display:inline-block;padding:2px 8px;border-radius:20px;font-size:11px;font-weight:600;color:#fff;text-decoration:none}
+  .b-OK{background:var(--ok)} .b-POOLED_WE{background:var(--we)} .b-POOLED_ALL{background:var(--all)}
+  .b-NO_BASELINE{background:var(--none)} .b-EVENT_ONLY{background:var(--eventonly)}
+  .b-SKIP_SPECIAL{background:repeating-linear-gradient(45deg,var(--skip) 0 5px,#b9b9b3 5px 10px);color:#fff}
+  .b-none{background:#ddd;color:#666}
 
-  /* UPLOAD ZONE */
-  .upload-zone {
-    background: var(--surface);
-    border: 2px dashed var(--border2);
-    border-radius: 16px;
-    padding: 56px 32px;
-    text-align: center;
-    cursor: pointer;
-    transition: all 0.2s;
-    margin-bottom: 24px;
-  }
-  .upload-zone:hover, .upload-zone.drag-over {
-    border-color: var(--accent);
-    background: var(--accent-bg);
-  }
-  .upload-icon {
-    width: 52px; height: 52px;
-    background: var(--neutral-bg);
-    border-radius: 14px;
-    display: flex; align-items: center; justify-content: center;
-    margin: 0 auto 16px;
-  }
-  .upload-icon svg { width: 24px; height: 24px; stroke: var(--text2); fill: none; stroke-width: 1.5; }
-  .upload-title { font-size: 16px; font-weight: 600; color: var(--text); margin-bottom: 6px; }
-  .upload-sub { font-size: 13px; color: var(--text3); }
-  .upload-sub span { color: var(--accent); font-weight: 500; cursor: pointer; }
-  #file-input { display: none; }
+  /* Achievement: oval pill (senada Confidence), bukan full-cell fill */
+  .ach-pill{display:inline-block;padding:2px 10px;border-radius:20px;
+    font-weight:800;font-size:13px;font-variant-numeric:tabular-nums;letter-spacing:.2px}
+  .ach-red{background:#F2D2D2;color:#8C2F2F}
+  .ach-orange{background:#F7E0C2;color:#8A5418}
+  .ach-yellow{background:#F6EFC0;color:#7A6A12}
+  .ach-green{background:#D9ECDE;color:#276B43}
 
-  /* FILE INFO BAR */
-  .file-bar {
-    background: var(--accent-bg);
-    border: 1px solid #B7D9C8;
-    border-radius: 10px;
-    padding: 10px 16px;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    margin-bottom: 20px;
-    font-size: 13px;
-  }
-  .file-bar-icon { color: var(--accent); font-size: 16px; }
-  .file-bar-name { font-weight: 500; color: var(--accent); }
-  .file-bar-info { color: var(--text2); }
-  .file-bar-btn {
-    margin-left: auto;
-    font-size: 12px;
-    color: var(--text2);
-    background: none;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    padding: 4px 10px;
-    cursor: pointer;
-    font-family: inherit;
-  }
-  .file-bar-btn:hover { background: var(--surface); }
+  /* Proporsi kolom tabel C (fixed layout supaya tidak terpotong di tepi) */
+  #tableC{table-layout:fixed}
+  #tableC th:nth-child(1),#tableC td:nth-child(1){width:30%}
+  #tableC th:nth-child(2),#tableC td:nth-child(2){width:22%}
+  #tableC th:nth-child(3),#tableC td:nth-child(3){width:18%}
+  #tableC th:nth-child(4),#tableC td:nth-child(4){width:16%}
+  #tableC th:nth-child(5),#tableC td:nth-child(5){width:14%}
 
-  /* TABS */
-  .tabs {
-    display: flex;
-    gap: 0;
-    margin-bottom: 20px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 4px;
-    width: fit-content;
-  }
-  .tab {
-    padding: 7px 18px;
-    font-size: 13px;
-    font-weight: 500;
-    cursor: pointer;
-    border: none;
-    background: none;
-    color: var(--text2);
-    border-radius: 7px;
-    transition: all 0.15s;
-    font-family: inherit;
-    display: flex; align-items: center; gap: 8px;
-  }
-  .tab:hover { color: var(--text); }
-  .tab.active { background: var(--text); color: #fff; }
-  .tab-count {
-    background: rgba(255,255,255,0.2);
-    border-radius: 99px;
-    padding: 1px 7px;
-    font-size: 11px;
-    font-weight: 500;
-  }
-  .tab:not(.active) .tab-count {
-    background: var(--neutral-bg);
-    color: var(--text2);
+  #tableC td.col-mtd{font-weight:700;color:var(--navy)}
+  #tableC td.col-budget{font-weight:700;color:#6b5fae}
+
+  .outlet-name{font-weight:600}
+  .outlet-sub{display:block;font-size:11px;color:var(--muted);font-weight:400}
+  .mtd-sub{display:block;font-size:11px;color:var(--muted);font-weight:400;margin-top:1px}
+
+  .proj-pill{display:inline-block;padding:2px 10px;border-radius:20px;font-weight:700;font-size:12.5px}
+  .proj-pill-OK{background:#E3F3EA;color:#1F6B40}
+  .proj-pill-POOLED_WE{background:#FBF1D6;color:#8A6A0E}
+  .proj-pill-POOLED_ALL{background:#FBE7D3;color:#9C5A1B}
+  .proj-pill-NO_BASELINE{background:#FBE0E0;color:#9C2A2A}
+  .proj-pill-EVENT_ONLY{background:#ECE8F7;color:#4A3D8F}
+  .proj-pill-SKIP_SPECIAL{background:#ECECEA;color:#5C5C58}
+  .proj-pill-none{background:#EFEFEF;color:#555}
+
+  /* Sort header */
+  #tableC thead th[data-sort]{cursor:pointer;user-select:none}
+  #tableC thead th[data-sort]:hover{color:var(--navy)}
+  #tableC thead th.sort-asc::after{content:" \25B2";font-size:9px}
+  #tableC thead th.sort-desc::after{content:" \25BC";font-size:9px}
+  /* Toggle segmented (Section B) */
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
+  .seg button{padding:5px 12px;border:none;background:#fff;font-size:12px;color:var(--muted)}
+  .seg button.active{background:var(--navy);color:#fff;font-weight:600}
+  /* Section B small multiples */
+  .sm-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}
+  .sm-cell{border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+  .sm-cell h4{font-size:12px;font-weight:600;margin-bottom:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sm-cv{height:90px;position:relative}
+
+  /* ===== POPUP ===== */
+  #overlay{position:fixed;inset:0;background:rgba(20,20,25,.4);display:flex;align-items:center;justify-content:center;z-index:40;padding:16px}
+  .popup{background:var(--panel);border-radius:var(--radius);max-width:560px;width:100%;max-height:80vh;overflow:auto;box-shadow:0 10px 40px rgba(0,0,0,.2)}
+  .popup-head{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel)}
+  .popup-head h3{font-size:14px}
+  .popup-head .sub{font-size:12px;color:var(--muted);font-weight:400}
+  .popup-head button{background:none;border:none;font-size:20px;color:var(--muted)}
+  .popup-head #puCopy{font-size:12px;border:1px solid var(--line);border-radius:6px;padding:4px 10px;color:var(--navy);margin-right:6px}
+  .popup-body{padding:14px 16px}
+  .kv{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px dashed var(--line);font-size:13px}
+  .kv span:first-child{flex:1 1 auto;min-width:0}
+  .kv .v{font-weight:600;flex:0 0 auto;white-space:nowrap;text-align:right}
+  .kv:last-child{border-bottom:none}
+  .kv .v{font-weight:600}
+  .ev{border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-top:8px}
+  .ev .ev-top{display:flex;justify-content:space-between;font-size:12px}
+  .ev .ev-name{font-weight:600;font-size:13px;margin-bottom:2px}
+  .pill{font-size:10px;padding:1px 7px;border-radius:10px;font-weight:600}
+  .pill.DEF{background:#E2F2E8;color:var(--ok)} .pill.TENT{background:#FBF1D8;color:#9a7d10}
+  .day-row{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px;cursor:default}
+  .day-row .d{color:var(--muted)}
+
+  .loading{padding:40px;text-align:center;color:var(--muted)}
+  .err-banner{background:#FDECEA;border:1px solid #F5C6C2;color:#9a3027;padding:10px 14px;border-radius:8px;margin-bottom:14px;font-size:13px}
+  @media(max-width:640px){
+    .kpis{width:100%;margin-left:0}
+    .kpi{flex:1;min-width:0}
+    th,td{padding:7px 6px;font-size:12px}
   }
 
-  /* STATS */
-  .stats-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-    gap: 12px;
-    margin-bottom: 20px;
-  }
-  .stat-card {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 16px 18px;
-  }
-  .stat-label { font-size: 11px; color: var(--text3); text-transform: uppercase; letter-spacing: 0.6px; font-weight: 500; margin-bottom: 6px; }
-  .stat-value { font-size: 22px; font-weight: 600; color: var(--text); line-height: 1.2; }
-  .stat-value.danger { color: var(--danger); }
-  .stat-value.warning { color: var(--warning); }
-  .stat-value.accent { color: var(--accent); }
-  .stat-sub { font-size: 11px; color: var(--text3); margin-top: 3px; }
-
-  /* FILTERS */
-  .filter-bar {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 14px 16px;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
-    align-items: flex-end;
-    margin-bottom: 16px;
-  }
-  .filter-group { display: flex; flex-direction: column; gap: 4px; }
-  .filter-label { font-size: 11px; color: var(--text3); font-weight: 500; text-transform: uppercase; letter-spacing: 0.5px; }
-  .filter-group select,
-  .filter-group input[type="date"],
-  .filter-group input[type="text"] {
-    font-family: inherit;
-    font-size: 13px;
-    padding: 7px 10px;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    background: var(--surface2);
-    color: var(--text);
-    outline: none;
-    transition: border-color 0.15s;
-  }
-  .filter-group select:focus,
-  .filter-group input:focus { border-color: var(--accent); }
-  .filter-group input[type="date"] { min-width: 140px; }
-  .filter-group select { min-width: 130px; }
-  .btn-reset {
-    font-family: inherit;
-    font-size: 13px;
-    padding: 7px 14px;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    background: none;
-    color: var(--text2);
-    cursor: pointer;
-    transition: all 0.15s;
-    align-self: flex-end;
-  }
-  .btn-reset:hover { background: var(--neutral-bg); color: var(--text); }
-
-  /* RESULTS INFO */
-  .results-info {
-    font-size: 12px;
-    color: var(--text3);
-    margin-bottom: 10px;
-    padding-left: 2px;
-  }
-  .results-info span { color: var(--text); font-weight: 500; }
-
-  /* TABLE */
-  .table-wrap {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    overflow: hidden;
-    overflow-x: auto;
-  }
-  table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 13px;
-    min-width: 900px;
-  }
-  thead tr { background: var(--surface2); }
-  th {
-    padding: 10px 14px;
-    text-align: left;
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--text3);
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    border-bottom: 1px solid var(--border);
-    white-space: nowrap;
-    cursor: pointer;
-    user-select: none;
-    position: sticky;
-    top: 0;
-    background: var(--surface2);
-  }
-  th:hover { color: var(--text); }
-  th .sort-arrow { opacity: 0.3; margin-left: 4px; }
-  th.sorted .sort-arrow { opacity: 1; color: var(--accent); }
-  td {
-    padding: 10px 14px;
-    border-bottom: 1px solid var(--border);
-    vertical-align: top;
-    color: var(--text);
-  }
-  tr:last-child td { border-bottom: none; }
-  tr:hover td { background: var(--surface2); }
-
-  /* BADGES */
-  .badge {
-    display: inline-flex;
-    align-items: center;
-    padding: 3px 9px;
-    border-radius: 99px;
-    font-size: 11px;
-    font-weight: 500;
-    white-space: nowrap;
-    line-height: 1.4;
-  }
-  .b-green { background: var(--accent-bg); color: var(--accent); }
-  .b-red { background: var(--danger-bg); color: var(--danger); }
-  .b-orange { background: var(--warning-bg); color: var(--warning); }
-  .b-blue { background: var(--info-bg); color: var(--info); }
-  .b-gray { background: var(--neutral-bg); color: var(--neutral); }
-
-  /* TIMELINE */
-  .timeline { display: flex; flex-direction: column; gap: 3px; min-width: 260px; max-width: 380px; max-height: 160px; overflow-y: auto; padding-right: 4px; }
-  .tl-entry {
-    font-size: 11px;
-    color: var(--text2);
-    padding: 4px 8px;
-    border-left: 2px solid var(--border);
-    border-radius: 0 4px 4px 0;
-    background: var(--surface2);
-    line-height: 1.5;
-  }
-  .tl-entry.latest {
-    border-left-color: var(--accent);
-    background: var(--accent-bg);
-    color: var(--text);
-    font-weight: 500;
-  }
-  .tl-entry.latest::before {
-    content: '● ';
-    color: var(--accent);
-    font-size: 8px;
+  /* ===== SIDEBAR LAYOUT (Langkah A) ===== */
+  #app{display:flex;min-height:100vh}
+  #sidebar{width:210px;flex:0 0 210px;background:#16233F;color:#DfE4EC;display:flex;flex-direction:column;
+    position:sticky;top:0;height:100vh;z-index:35}
+  #sidebar .sb-brand{padding:18px 16px;border-bottom:1px solid rgba(255,255,255,.08)}
+  #sidebar .sb-brand b{font-size:14px;color:#fff;display:block}
+  #sidebar .sb-brand small{font-size:11px;color:#9AA9C4}
+  #sidebar nav{padding:10px 8px;flex:1}
+  .nav-item{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:none;
+    color:#C7D0E0;padding:11px 12px;border-radius:8px;font-size:14px;font-weight:600;margin-bottom:4px}
+  .nav-item:hover{background:rgba(255,255,255,.06)}
+  .nav-item.active{background:var(--navy);color:#fff}
+  .nav-item .dot{width:8px;height:8px;border-radius:50%;background:#C9A227;flex:0 0 8px}
+  .sb-foot{padding:12px;border-top:1px solid rgba(255,255,255,.08);font-size:12px;color:#9AA9C4}
+  .sb-foot button{width:100%;margin-top:8px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);
+    color:#fff;border-radius:7px;padding:8px;font-size:12px}
+  .sb-foot #refreshBtn{background:var(--navy);border-color:var(--navy);margin-top:0;margin-bottom:6px}
+  #content{flex:1;min-width:0;display:flex;flex-direction:column}
+  /* topbar hanya tampil di mobile untuk hamburger */
+  #topbar{display:none;align-items:center;gap:12px;padding:10px 16px;background:var(--panel);
+    border-bottom:1px solid var(--line);position:sticky;top:0;z-index:34}
+  #hamb{background:none;border:1px solid var(--line);border-radius:7px;padding:6px 10px;font-size:16px}
+  #backdrop{display:none;position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:34}
+  .group{display:none}
+  .group.active{display:block}
+  /* header revenue tidak lagi sticky-full; biarkan mengalir dalam content */
+  #grp-revenue header{position:sticky;top:0}
+  /* Cost stub */
+  .stub{max-width:1200px;margin:40px auto;padding:40px;text-align:center;color:var(--muted);
+    background:var(--panel);border:1px dashed var(--line);border-radius:var(--radius)}
+  .stub b{color:var(--ink);font-size:15px}
+  /* angka bisa diklik-copy */
+  .num{cursor:pointer;border-bottom:1px dotted transparent}
+  .num:hover{border-bottom-color:currentColor}
+  #toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(20px);
+    background:#16233F;color:#fff;padding:10px 16px;border-radius:8px;font-size:13px;z-index:60;
+    opacity:0;pointer-events:none;transition:opacity .18s,transform .18s;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  @media(max-width:820px){
+    #sidebar{position:fixed;left:0;top:0;transform:translateX(-100%);transition:transform .2s;box-shadow:0 0 30px rgba(0,0,0,.3)}
+    #sidebar.open{transform:translateX(0)}
+    #backdrop.show{display:block}
+    #topbar{display:flex}
+    #app{display:block}
   }
 
-  /* EMPTY */
-  .empty-state {
-    text-align: center;
-    padding: 64px 32px;
-    color: var(--text3);
-  }
-  .empty-state-icon { font-size: 40px; margin-bottom: 12px; opacity: 0.4; }
-  .empty-state-title { font-size: 16px; font-weight: 600; color: var(--text2); margin-bottom: 6px; }
-  .empty-state-sub { font-size: 13px; }
+  /* ===== COGS (Langkah B) ===== */
+  .cogs-wrap{max-width:1200px;margin:0 auto;padding:18px}
+  .cogs-filter{display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:#F2F1EF;
+    border:1px solid var(--line);border-radius:var(--radius);padding:12px 16px;margin-bottom:14px}
+  .cogs-filter input[type=range]{width:130px;cursor:pointer}
+  .cogs-filter .forecast-field{display:inline-flex;align-items:center;height:34px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#fff}
+  .cogs-filter .forecast-field input[type=number]{height:100%;width:48px;border:none;border-radius:0;text-align:center;font-weight:700;padding:0}
+  .cogs-filter .forecast-field .unit{padding:0 9px;height:100%;display:flex;align-items:center;font-size:11px;font-weight:700;color:var(--muted);background:#F2F1EF;border-left:1px solid var(--line)}
+  #cogsTgtVal{font-weight:700;color:var(--navy);min-width:40px;display:inline-block}
+  .cogs-banner{border-radius:var(--radius);padding:11px 16px;margin-bottom:14px;font-size:13px;line-height:1.5}
+  .cogs-banner.warn{background:#FBF3DE;border:1px solid #E7D08A;color:#7A5B12}
+  .rel-dot{display:inline-block;width:9px;height:9px;border-radius:50%;vertical-align:middle}
+  .rel-RELIABLE{background:var(--ok)} .rel-INDICATIVE{background:#D9A400} .rel-INCOMPLETE{background:var(--none)}
+  .cogs-pill{display:inline-block;padding:2px 10px;border-radius:20px;font-weight:800;font-size:12.5px;font-variant-numeric:tabular-nums}
+  .cp-green{background:#D9ECDE;color:#276B43} .cp-yellow{background:#F6EFC0;color:#7A6A12}
+  .cp-orange{background:#F7E0C2;color:#8A5418} .cp-red{background:#F2D2D2;color:#8C2F2F} .cp-none{background:#EEE;color:#777}
+  .cad-grid{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+  .cad-chip{border:1px solid var(--line);border-radius:8px;padding:6px 12px;font-size:12px}
+  .cad-chip b{display:block;font-size:16px;color:var(--navy)}
+  .over-item{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px}
 
-  /* UPLOAD STATE */
-  #app-content { display: none; }
-  #upload-section { display: block; }
+  .unitbox{display:inline-flex;flex-wrap:wrap;gap:2px 8px;max-width:520px}
+  .uchk{font-size:11px;font-weight:600;color:var(--ink);white-space:nowrap}
+  .uchk input,.ckchk input{vertical-align:middle;margin-right:2px}
+  .ckchk{font-size:12px;color:var(--muted)}
+  .cogs-total{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+  .ct-card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:12px 16px;min-width:150px}
+  .ct-card .ct-lab{display:block;font-size:11px;color:var(--muted);margin-bottom:4px}
+  .ct-card b{font-size:18px;color:var(--navy)}
+  .pctcell{cursor:pointer}
+  #cogsTable th[data-sort]{cursor:pointer;user-select:none}
+  #cogsTable th[data-sort]:hover{color:var(--navy)}
+  #dmlTable th[data-sort]{cursor:pointer;user-select:none}
+  #dmlTable th[data-sort]:hover{color:var(--navy)}
 
-  /* AMOUNT */
-  .amount { font-family: 'DM Mono', monospace; font-size: 12px; color: var(--text); }
+  .uddrop{position:relative;display:inline-block}
+  .udbtn{padding:6px 10px;border:1px solid var(--line);border-radius:7px;background:var(--panel);font-size:13px;font-weight:600;cursor:pointer}
+  .unitpanel{display:none;position:absolute;top:110%;left:0;z-index:40;background:var(--panel);border:1px solid var(--line);
+    border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.15);padding:8px;max-height:240px;overflow:auto;min-width:150px}
+  .unitpanel.open{display:block}
+  .unitpanel .uchk{display:block;font-size:12px;font-weight:600;padding:3px 4px;white-space:nowrap}
+  .daytag{font-size:10px;padding:1px 6px;border-radius:10px;margin-left:6px;font-weight:700}
+  .daytag.actual{background:#D9ECDE;color:#276B43} .daytag.forecast{background:#EDE3C8;color:#8A6D1B}
+  .cogs-loading{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px;padding:10px 0}
+  .spin{width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--navy);border-radius:50%;display:inline-block;animation:sp .7s linear infinite}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  .infodot{cursor:help;color:var(--muted);font-weight:700}
 
-  /* SORT */
-  .no-data { text-align: center; padding: 40px; color: var(--text3); font-size: 13px; }
+  .daytbl{width:100%;border-collapse:collapse;font-size:13px}
+  .daytbl th{text-align:left;color:var(--muted);font-size:11px;font-weight:700;padding:6px 10px;border-bottom:1px solid var(--line)}
+  .daytbl td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left}
+  .daytbl .rt{text-align:right;font-variant-numeric:tabular-nums}
+  .daytbl tr.subrow td{color:var(--muted);font-size:12px;border-bottom:1px dotted var(--line)}
+  .daytbl tr.subrow td.sup{padding-left:24px;font-weight:600}
+  .rmk{font-size:10px;padding:1px 5px;border-radius:8px;margin-left:6px;font-weight:700}
+  .rmk.min{background:#D9ECDE;color:#276B43} .rmk.up{background:#F2D2D2;color:#8C2F2F}
 
-  /* SCROLLBAR */
-  ::-webkit-scrollbar { width: 6px; height: 6px; }
-  ::-webkit-scrollbar-track { background: transparent; }
-  ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
-
-  /* TOAST */
-  .toast {
-    position: fixed; bottom: 24px; right: 24px;
-    background: var(--text); color: white;
-    padding: 12px 18px; border-radius: 10px;
-    font-size: 13px; font-weight: 500;
-    box-shadow: var(--shadow-md);
-    z-index: 999;
-    transform: translateY(20px); opacity: 0;
-    transition: all 0.3s;
-    pointer-events: none;
-  }
-  .toast.show { transform: translateY(0); opacity: 1; }
-
-  /* LOADING */
-  .loading-bar {
-    height: 2px;
-    background: linear-gradient(90deg, var(--accent) 0%, transparent 100%);
-    position: fixed; top: 0; left: 0; right: 0;
-    z-index: 200;
-    transform: scaleX(0);
-    transform-origin: left;
-    transition: transform 0.3s;
-  }
-
-  /* STAT MODAL */
-  .stat-card { cursor: default; }
-  .stat-card.clickable { cursor: pointer; transition: box-shadow 0.15s; }
-  .stat-card.clickable:hover { box-shadow: 0 0 0 2px var(--accent); }
-  .stat-modal-overlay {
-    position: fixed; inset: 0; background: rgba(0,0,0,0.3);
-    z-index: 300; display: flex; align-items: center; justify-content: center;
-    padding: 16px;
-  }
-  .stat-modal {
-    background: var(--surface); border-radius: var(--border-radius-lg);
-    border: 1px solid var(--border); width: 100%; max-width: 480px;
-    max-height: 80vh; display: flex; flex-direction: column;
-    box-shadow: var(--shadow-md);
-  }
-  .stat-modal-header {
-    padding: 16px 20px; border-bottom: 1px solid var(--border);
-    display: flex; align-items: center; justify-content: space-between;
-    flex-shrink: 0;
-  }
-  .stat-modal-title { font-size: 14px; font-weight: 600; color: var(--text); }
-  .stat-modal-close {
-    width: 28px; height: 28px; border-radius: 6px; border: none;
-    background: var(--neutral-bg); cursor: pointer; font-size: 16px;
-    color: var(--text2); display: flex; align-items: center; justify-content: center;
-    font-family: inherit;
-  }
-  .stat-modal-close:hover { background: var(--border); }
-  .stat-modal-body { overflow-y: auto; padding: 8px 0; }
-  .stat-modal-row {
-    display: flex; align-items: center; justify-content: space-between;
-    padding: 9px 20px; gap: 12px; border-bottom: 0.5px solid var(--border);
-    font-size: 13px;
-  }
-  .stat-modal-row:last-child { border-bottom: none; }
-  .stat-modal-row:hover { background: var(--surface2); }
-  .stat-modal-company { font-weight: 500; color: var(--text); flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .stat-modal-meta { font-size: 11px; color: var(--text3); white-space: nowrap; text-align: right; }
-  .stat-modal-meta span { display: block; }
-
-  /* SETTINGS MODAL */
-  .settings-btn {
-    background: none; border: 1px solid var(--border); border-radius: 8px;
-    padding: 6px 12px; font-size: 12px; font-family: inherit;
-    color: var(--text2); cursor: pointer; transition: all 0.15s;
-    display: flex; align-items: center; gap: 6px;
-  }
-  .settings-btn:hover { background: var(--neutral-bg); color: var(--text); }
-  .settings-overlay {
-    position: fixed; inset: 0; background: rgba(0,0,0,0.3);
-    z-index: 400; display: flex; align-items: center; justify-content: center; padding: 16px;
-  }
-  .settings-modal {
-    background: var(--surface); border-radius: var(--border-radius-lg);
-    border: 1px solid var(--border); width: 100%; max-width: 500px;
-    box-shadow: var(--shadow-md);
-  }
-  .settings-modal-header {
-    padding: 16px 20px; border-bottom: 1px solid var(--border);
-    display: flex; align-items: center; justify-content: space-between;
-  }
-  .settings-modal-body { padding: 20px; }
-
-  /* PASSWORD SCREEN */
-  .lock-screen {
-    position: fixed; inset: 0; z-index: 999;
-    background: var(--bg);
-    display: flex; align-items: center; justify-content: center;
-    padding: 16px;
-  }
-  .lock-card {
-    background: var(--surface); border: 1px solid var(--border);
-    border-radius: var(--border-radius-lg); padding: 40px 36px;
-    width: 100%; max-width: 360px; text-align: center;
-    box-shadow: var(--shadow-md);
-  }
-  .lock-icon {
-    width: 52px; height: 52px; border-radius: 14px;
-    background: var(--accent-bg);
-    display: flex; align-items: center; justify-content: center;
-    margin: 0 auto 20px;
-  }
-  .lock-title { font-size: 18px; font-weight: 600; margin-bottom: 6px; }
-  .lock-sub { font-size: 13px; color: var(--text2); margin-bottom: 24px; }
-  .lock-input {
-    width: 100%; font-family: inherit; font-size: 14px;
-    padding: 10px 14px; border: 1px solid var(--border);
-    border-radius: 8px; background: var(--surface2);
-    color: var(--text); outline: none; text-align: center;
-    letter-spacing: 4px; margin-bottom: 12px;
-    transition: border-color 0.15s;
-  }
-  .lock-input:focus { border-color: var(--accent); }
-  .lock-input.error { border-color: var(--danger); animation: shake 0.3s; }
-  .lock-btn {
-    width: 100%; font-family: inherit; font-size: 14px; font-weight: 500;
-    padding: 10px; background: var(--accent); color: white;
-    border: none; border-radius: 8px; cursor: pointer; transition: opacity 0.15s;
-  }
-  .lock-btn:hover { opacity: 0.9; }
-  .lock-error { font-size: 12px; color: var(--danger); margin-top: 8px; min-height: 18px; }
-  @keyframes shake {
-    0%,100% { transform: translateX(0); }
-    25% { transform: translateX(-6px); }
-    75% { transform: translateX(6px); }
-  }
-
-  /* AR TURNOVER */
-  .turnover-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px,1fr)); gap: 12px; margin-bottom: 24px; }
-  .turnover-note { font-size: 12px; color: var(--text3); background: var(--surface2); border-radius: 8px; padding: 10px 14px; margin-bottom: 20px; line-height: 1.6; }
-  .trend-up   { color: var(--danger); }
-  .trend-down { color: var(--accent); }
-  .trend-flat { color: var(--text3); }
-  .monthly-chart { display: flex; align-items: flex-end; gap: 6px; height: 120px; margin: 16px 0 8px; }
-  .chart-bar-wrap { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; }
-  .chart-bar { width: 100%; border-radius: 4px 4px 0 0; min-height: 3px; transition: opacity 0.15s; cursor: default; position: relative; }
-  .chart-bar:hover { opacity: 0.8; }
-  .chart-label { font-size: 10px; color: var(--text3); white-space: nowrap; }
-  .chart-val { font-size: 10px; color: var(--text2); font-family: 'DM Mono', monospace; }
-
-  /* SUMMARY TABLE */
-  .summary-section { margin-bottom: 24px; }
-  .summary-section-title {
-    font-size: 11px; font-weight: 600; color: var(--text3);
-    text-transform: uppercase; letter-spacing: 0.6px;
-    margin-bottom: 10px; padding-left: 2px;
-  }
-  .summary-table-wrap {
-    background: var(--surface); border: 1px solid var(--border);
-    border-radius: 12px; overflow: hidden;
-  }
-  .summary-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  .summary-table th {
-    background: var(--surface2); padding: 10px 16px;
-    text-align: left; font-size: 11px; font-weight: 600;
-    color: var(--text3); text-transform: uppercase; letter-spacing: 0.5px;
-    border-bottom: 1px solid var(--border); white-space: nowrap;
-  }
-  .summary-table th:not(:first-child) { text-align: right; }
-  .summary-table td {
-    padding: 10px 16px; border-bottom: 0.5px solid var(--border);
-    color: var(--text); font-size: 13px;
-  }
-  .summary-table td:not(:first-child) { text-align: right; font-family: 'DM Mono', monospace; font-size: 12px; }
-  .summary-table tr:last-child td { border-bottom: none; }
-  .summary-table tr:hover td { background: var(--surface2); }
-  .summary-table .row-total td {
-    font-weight: 600; background: var(--surface2);
-    border-top: 1px solid var(--border); border-bottom: none;
-  }
-  .summary-table .row-zero td { color: var(--text3); }
-  .summary-bar-wrap { display: flex; gap: 3px; height: 6px; border-radius: 99px; overflow: hidden; margin-top: 4px; }
-  .summary-bar-seg { height: 100%; border-radius: 99px; }
-
-  .mode-btn {
-    font-family: inherit; font-size: 13px; font-weight: 500;
-    padding: 8px 16px; border: 1px solid var(--border);
-    border-radius: 8px; background: var(--surface);
-    color: var(--text2); cursor: pointer; transition: all 0.15s;
-    display: inline-flex; align-items: center;
-  }
-  .mode-btn:hover { background: var(--neutral-bg); color: var(--text); }
-  .mode-btn.active { background: var(--text); color: white; border-color: var(--text); }
-  #drive-status { padding: 8px 12px; border-radius: 8px; background: var(--surface2); }
-
-  @media (max-width: 768px) {
-    .main { padding: 16px; }
-    .header { padding: 0 16px; }
-    .brand-sub { display: none; }
-    .stats-grid { grid-template-columns: 1fr 1fr; }
-  }
+  .cogs-header{position:sticky;top:0;z-index:30;background:var(--bg);padding:10px 0 4px}
+  .grp-title{font-size:20px;font-weight:800;color:var(--ink);margin:0 0 10px}
+  .chips{display:inline-flex;gap:6px;flex-wrap:wrap}
+  .chip,.tmode{border:1px solid var(--line);background:var(--panel);border-radius:16px;padding:4px 12px;font-size:12px;font-weight:600;cursor:pointer;color:var(--ink)}
+  .chip.active{background:var(--navy);color:#fff;border-color:var(--navy)}
+  .tmode.active{background:var(--navy);color:#fff;border-color:var(--navy)}
+  .topctrl{display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .topctrl select{height:32px;padding:0 8px;border:1px solid var(--line);border-radius:8px;background:#fff;font-size:12px;font-weight:600;color:var(--ink);cursor:pointer}
+  .topctrl .topn{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;display:inline-flex;align-items:center;gap:6px}
+  .topctrl .topn input{width:48px;height:32px;border:1px solid var(--line);border-radius:8px;text-align:center;font-weight:700;font-size:13px;color:var(--ink)}
+  .dml-ctrl{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+  .dml-ctrl select,.dml-search{padding:5px 8px;border:1px solid var(--line);border-radius:7px;font-size:12px}
+  .dml-search{min-width:160px}
+  .unitpanel .uctrl{display:flex;gap:6px;margin-bottom:6px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+  .unitpanel .uctrl button{flex:1;font-size:11px;padding:3px 4px;border:1px solid var(--line);border-radius:6px;background:var(--panel);cursor:pointer;font-weight:600;color:var(--ink)}
 </style>
 </head>
 <body>
 
-<div class="loading-bar" id="loading-bar"></div>
-
-<!-- PASSWORD SCREEN -->
-<div class="lock-screen" id="lock-screen">
-  <div class="lock-card">
-    <div class="lock-icon">
-      <svg viewBox="0 0 24 24" style="width:24px;height:24px;stroke:var(--accent);fill:none;stroke-width:2">
-        <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
-        <path d="M7 11V7a5 5 0 0110 0v4"/>
-      </svg>
-    </div>
-    <div class="lock-title">AR Aging Viewer</div>
-    <div class="lock-sub">Masukkan password untuk melanjutkan</div>
-    <input type="password" id="lock-input" class="lock-input" placeholder="••••••"
-      onkeydown="if(event.key==='Enter')checkPassword()">
-    <button class="lock-btn" onclick="checkPassword()">Masuk</button>
-    <div class="lock-error" id="lock-error"></div>
+<!-- ======== LOGIN ======== -->
+<div id="login">
+  <div class="login-card">
+    <h1>Finance Monitoring Dashboard</h1>
+    <p>Masukkan PIN untuk masuk.</p>
+    <label for="pin">PIN</label>
+    <input id="pin" type="password" inputmode="numeric" maxlength="12" autocomplete="off">
+    <button id="loginBtn">Masuk</button>
+    <div class="login-err" id="loginErr"></div>
   </div>
 </div>
 
-<header class="header">
-  <div class="header-brand">
-    <div class="brand-icon">
-      <svg viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></svg>
+<!-- ======== APP ======== -->
+<div id="app" class="hidden">
+  <aside id="sidebar">
+    <div class="sb-brand"><b>Plataran Finance</b><small>Monitoring</small></div>
+    <nav>
+      <button class="nav-item active" data-grp="revenue"><span class="dot" style="background:#4C7BE0"></span> Revenue</button>
+      <button class="nav-item" data-grp="cost"><span class="dot" style="background:#C9A227"></span> COGS</button>
+    </nav>
+    <div class="sb-foot">
+      <button id="refreshBtn">↻ Refresh Data</button>
+      Masuk sebagai <b id="whoName2">—</b><br><span id="whoRole2">—</span>
+      <button id="logoutBtn2">Keluar</button>
     </div>
-    <span class="brand-name">AR Aging Viewer</span>
-    <span class="brand-sub">Accounts Receivable Dashboard</span>
-  </div>
-  <div style="display:flex;align-items:center;gap:12px;">
-    <div class="header-date" id="header-date"></div>
-    <button class="settings-btn" onclick="openSettings()">
-      <svg viewBox="0 0 24 24" style="width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-2 2 2 2 0 01-2-2v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 01-2-2 2 2 0 012-2h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 012-2 2 2 0 012 2v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 012 2 2 2 0 01-2 2h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
-      Settings
-    </button>
-  </div>
-</header>
+  </aside>
+  <div id="backdrop"></div>
+  <div id="content">
+    <div id="topbar"><button id="hamb">☰</button><b style="font-size:14px" id="topTitle">Revenue</b></div>
 
-<main class="main">
-
-  <!-- UPLOAD SECTION -->
-  <div id="upload-section" style="display:none;">
-    <div style="display:flex;gap:8px;margin-bottom:16px;">
-      <button class="mode-btn active" id="mode-btn-drive" onclick="switchMode('drive')">☁ Dari Google Drive</button>
-      <button class="mode-btn" id="mode-btn-local" onclick="switchMode('local')">↑ Upload Manual</button>
+    <!-- ======== GRUP REVENUE ======== -->
+    <div class="group active" id="grp-revenue">
+  <header>
+    <div class="hbar">
+      <div class="brand">Revenue Monitoring<small id="periodLabel">—</small></div>
+      <div class="kpis">
+        <div class="kpi"><div class="k-label">Revenue MTD</div><div class="k-val" id="kpiMTD">—</div></div>
+        <div class="kpi"><div class="k-label">Forecast Akhir Bulan</div><div class="k-val" id="kpiProj">—</div></div>
+        <div class="kpi"><div class="k-label">Budget Bulan</div><div class="k-val" id="kpiBudget">—</div></div>
+        <div class="kpi accent" id="kpiAchCard"><div class="k-label">Achievement</div><div class="k-val" id="kpiAch">—</div></div>
+      </div>
     </div>
+    <div class="filterbar">
+      <div class="fgroup"><label>Cluster</label><select id="fCluster"><option value="ALL">Semua</option></select></div>
+      <div class="fgroup"><label>Outlet</label><select id="fOutlet"><option value="ALL">Semua</option></select></div>
+    </div>
+  </header>
 
-    <!-- PANEL DRIVE -->
-    <div id="panel-drive">
-      <div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:24px;">
-        <div style="font-size:15px;font-weight:600;margin-bottom:4px;">Sambungkan ke Google Drive</div>
-        <div style="font-size:13px;color:var(--text2);margin-bottom:20px;">Data otomatis ter-sync setiap web app dibuka. Tim cukup replace file Excel di Drive.</div>
-        <div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;">
-          <div style="flex:1;min-width:260px;">
-            <label style="font-size:11px;color:var(--text3);font-weight:500;text-transform:uppercase;letter-spacing:0.5px;display:block;margin-bottom:6px;">Apps Script URL</label>
-            <input type="text" id="script-url-input" placeholder="https://script.google.com/macros/s/xxxxx/exec"
-              style="width:100%;font-size:13px;padding:8px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface2);color:var(--text);font-family:inherit;outline:none;">
+  <main>
+    <div id="errArea"></div>
+
+    <!-- SECTION A -->
+    <section class="section">
+      <div class="sec-head">
+        <div><div class="eyebrow">Section A</div><h2>Timeline Harian — Aktual & Forecast</h2></div>
+      </div>
+      <div class="sec-body">
+        <div class="chart-wrap"><canvas id="chartDaily"></canvas></div>
+        <div class="legend">
+          <span><i class="swatch" style="background:var(--actual)"></i> Aktual</span>
+          <span><i class="swatch dash"></i> Forecast (sisa bulan)</span>
+          <span><i class="swatch" style="background:var(--we);width:10px;height:10px;border-radius:50%"></i> Sabtu/Minggu</span>
+          <span><i class="swatch" style="background:var(--none);width:10px;height:10px;border-radius:50%"></i> Libur Nasional</span>
+          <span class="muted">Klik titik/bar untuk rincian hari itu</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION B -->
+    <section class="section">
+      <div class="sec-head">
+        <div><div class="eyebrow">Section B</div><h2>Tren Bulanan per Outlet (Aktual vs Budget)</h2></div>
+        <button class="collapse-btn" id="toggleB">Sembunyikan</button>
+      </div>
+      <div class="sec-body" id="bodyB">
+        <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;flex-wrap:wrap">
+          <div class="seg" id="smToggle">
+            <button data-mode="month" class="active">Bulanan</button>
+            <button data-mode="day">Harian</button>
           </div>
-          <button onclick="connectDrive()" style="font-family:inherit;font-size:13px;font-weight:500;padding:9px 20px;background:var(--accent);color:white;border:none;border-radius:8px;cursor:pointer;white-space:nowrap;">Sambungkan</button>
+          <div class="legend" id="smLegend" style="margin:0"></div>
         </div>
-        <div id="drive-status" style="margin-top:12px;font-size:12px;display:none;"></div>
-        <div style="margin-top:24px;padding-top:20px;border-top:1px solid var(--border);">
-          <div style="font-size:12px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:0.6px;margin-bottom:14px;">Cara Setup (sekali saja)</div>
-          <div style="display:flex;flex-direction:column;gap:10px;">
-            <div style="display:flex;gap:12px;align-items:flex-start;"><div style="width:22px;height:22px;background:var(--accent-bg);border-radius:6px;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:11px;font-weight:700;color:var(--accent);">1</div><div style="font-size:13px;">Upload file <strong>Aging_AR.xlsx</strong> ke Google Drive (folder tim)</div></div>
-            <div style="display:flex;gap:12px;align-items:flex-start;"><div style="width:22px;height:22px;background:var(--accent-bg);border-radius:6px;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:11px;font-weight:700;color:var(--accent);">2</div><div style="font-size:13px;">Buka <a href="https://script.google.com" target="_blank" style="color:var(--accent)">script.google.com</a> → New project → paste isi file <strong>apps-script.gs</strong> → ganti <code style="background:var(--surface2);padding:1px 5px;border-radius:4px;font-size:12px;">FILE_NAME</code></div></div>
-            <div style="display:flex;gap:12px;align-items:flex-start;"><div style="width:22px;height:22px;background:var(--accent-bg);border-radius:6px;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:11px;font-weight:700;color:var(--accent);">3</div><div style="font-size:13px;">Klik <strong>Deploy → New deployment → Web app</strong> · Execute as: <em>Me</em> · Access: <em>Anyone</em> → Deploy → copy URL</div></div>
-            <div style="display:flex;gap:12px;align-items:flex-start;"><div style="width:22px;height:22px;background:var(--accent-bg);border-radius:6px;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:11px;font-weight:700;color:var(--accent);">4</div><div style="font-size:13px;">Paste URL di kolom atas → klik <strong>Sambungkan</strong>. Atau isi langsung di konstanta <code style="background:var(--surface2);padding:1px 5px;border-radius:4px;font-size:12px;">APPS_SCRIPT_URL</code> di file HTML → upload ulang ke GitHub → semua device otomatis connect tanpa perlu input apapun.</div></div>
+        <div id="smGrid" class="sm-grid"></div>
+      </div>
+    </section>
+
+    <!-- SECTION C -->
+    <section class="section">
+      <div class="sec-head">
+        <div><div class="eyebrow">Section C</div><h2>Per Outlet — MTD, Budget, Forecast</h2></div>
+        <span class="muted" style="font-size:12px">Klik angka MTD atau Forecast untuk detail per tanggal</span>
+      </div>
+      <div class="sec-body" style="overflow-x:auto">
+        <table id="tableC">
+          <thead><tr>
+            <th data-sort="outlet">Outlet</th><th data-sort="mtd">Revenue MTD</th>
+            <th data-sort="proj">Forecast</th><th data-sort="budget">Budget</th>
+            <th data-sort="ach">Achievement</th>
+          </tr></thead>
+          <tbody id="tcBody"></tbody>
+        </table>
+        <div class="legend" style="margin-top:12px">
+          <span class="muted" style="width:100%">Warna angka = keandalan forecast:</span>
+          <span><i class="swatch" style="background:var(--ok);width:10px;height:10px;border-radius:50%"></i> OK</span>
+          <span><i class="swatch" style="background:var(--we);width:10px;height:10px;border-radius:50%"></i> Pooled WE</span>
+          <span><i class="swatch" style="background:var(--all);width:10px;height:10px;border-radius:50%"></i> Pooled All</span>
+          <span><i class="swatch" style="background:var(--none);width:10px;height:10px;border-radius:50%"></i> No Baseline</span>
+          <span><i class="swatch" style="background:var(--eventonly);width:10px;height:10px;border-radius:50%"></i> Event Only</span>
+          <span><i class="swatch" style="background:var(--skip);width:10px;height:10px;border-radius:50%"></i> Hari Khusus</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION D -->
+    <section class="section">
+      <div class="sec-head">
+        <div><div class="eyebrow">Section D</div><h2>Forecast Event (bulan berjalan)</h2></div>
+      </div>
+      <div class="sec-body" style="overflow-x:auto">
+        <table id="tableD">
+          <thead><tr><th>Tanggal</th><th>Outlet</th><th style="text-align:left">Event</th><th>Pax</th><th>Nilai</th><th>Status</th></tr></thead>
+          <tbody id="tdBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+    </div>
+
+    <!-- ======== GRUP COST (stub Langkah A) ======== -->
+    <div class="group" id="grp-cost">
+      <div class="cogs-wrap">
+        <div class="cogs-header"><h1 class="grp-title">COGS Monitoring</h1>
+        <div class="cogs-filter">
+          <div class="fgroup"><label>Cluster</label><select id="cogsCluster"><option value="">Semua</option></select></div>
+          <div class="fgroup"><label>Unit</label><div class="uddrop"><button type="button" id="cogsUnitBtn" class="udbtn">Unit: semua ▾</button><div id="cogsUnitBox" class="unitpanel"></div></div></div>
+          <span class="fsep"></span>
+          <div class="fgroup"><label>Dari</label><input type="date" id="cogsFrom"></div>
+          <div class="fgroup"><label>s/d</label><input type="date" id="cogsTo"></div>
+          <div class="fgroup"><label>Forecast</label><span class="forecast-field"><input type="number" id="cogsFwd" min="0" max="120" value="0" title="Maks 120 hari"><span class="unit">+hari</span></span></div>
+          <span class="fsep"></span>
+          <div class="fgroup"><label>Target</label><input type="range" id="cogsTgt" min="10" max="40" step="1" value="20"><span id="cogsTgtVal">20%</span></div>
+          <label class="ckchk"><input type="checkbox" id="cogsInclCK"> sertakan CK</label>
+        </div>
+        </div>
+        <div id="cogsLoading" class="cogs-loading hidden"><span class="spin"></span> Memuat data COGS…</div>
+        <div id="cogsWarn"></div>
+        <div id="cogsBanner"></div>
+        <div id="cogsTotal" class="cogs-total"></div>
+        <section class="section">
+          <div class="sec-head"><div><div class="eyebrow">COGS #1</div><h2>Total COGS per Unit</h2></div>
+            <span class="muted" style="font-size:12px">Kitchen · Bar · Event</span></div>
+          <div class="sec-body"><div class="chart-wrap" style="height:340px"><canvas id="cogsChart"></canvas></div></div>
+        </section>
+        <section class="section">
+          <div class="sec-head"><div><div class="eyebrow">COGS #2 & #4</div><h2>COGS per Unit & Rasio</h2></div>
+            <span class="muted" style="font-size:12px">Klik % utk rincian · titik = keandalan</span></div>
+          <div class="sec-body" style="overflow-x:auto"><table id="cogsTable">
+            <thead><tr>
+              <th data-sort="unit">Unit</th><th data-sort="K">Kitchen</th><th data-sort="B">Bar</th>
+              <th data-sort="E">Event</th><th data-sort="tot">Total</th><th data-sort="revTot">Revenue</th><th data-sort="pct">Rasio%</th>
+            </tr></thead><tbody id="cogsBody"></tbody></table></div>
+        </section>
+        <section class="section">
+          <div class="sec-head"><div><div class="eyebrow">COGS #3</div><h2>Detail DML</h2></div>
+            <button id="dmlLoad" class="udbtn">Muat / perbarui detail</button></div>
+          <div class="sec-body">
+            <div id="dmlLoading" class="cogs-loading hidden"><span class="spin"></span> Memuat detail…</div>
+            <div id="dmlHint" class="muted" style="font-size:12px">Klik "Muat detail" untuk menarik item sesuai filter periode & unit di atas.</div>
+            <div id="dmlControls" class="dml-ctrl hidden">
+			<div class="chips">
+                <button class="chip" data-f="spike">Spike</button>
+                <button class="chip" data-f="baru">Item baru</button>
+                <button class="chip" data-f="rutin">Order rutin ≤</button>
+                <input id="dmlNhari" type="number" min="1" value="3" style="width:44px"> <span class="muted" style="font-size:11px">hari</span>
+              </div>
+              <select id="dmlUnitLocal"><option value="ALL">Semua unit</option></select>
+              <input type="date" id="dmlFromLocal" title="Dari (lokal)">
+              <input type="date" id="dmlToLocal" title="s/d (lokal)">
+              <select id="dmlBucket"><option value="ALL">Semua dept</option><option>KITCHEN</option><option>BAR</option><option>EVENT</option></select>
+              <select id="dmlKategori"><option value="ALL">Semua kategori</option></select>
+              <input id="dmlSearch" placeholder="cari item…" class="dml-search">
+              <button id="dmlCopy" class="udbtn">Salin</button>
+              <span id="dmlCount" class="muted"></span>
+            </div>
+            <div style="overflow-x:auto"><table id="dmlTable" class="daytbl hidden">
+              <thead><tr><th data-sort="tgl">Tanggal</th><th data-sort="unit">Unit</th><th data-sort="dept">Dept</th><th data-sort="item">Item</th><th data-sort="kat">Kategori</th><th class="rt" data-sort="qty">Qty</th><th class="rt" data-sort="amount">Amount</th><th data-sort="last">Order terakhir</th><th>Flag</th></tr></thead>
+              <tbody id="dmlBody"></tbody><tfoot id="dmlFoot"></tfoot></table></div>
           </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- PANEL LOCAL -->
-    <div id="panel-local" style="display:none;">
-      <div class="upload-zone" id="upload-zone">
-        <div class="upload-icon">
-          <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-        </div>
-        <div class="upload-title">Upload File Aging AR</div>
-        <div class="upload-sub">Drag & drop file di sini, atau <span onclick="document.getElementById('file-input').click()">pilih file</span></div>
-        <div class="upload-sub" style="margin-top:8px;font-size:12px;">Format: .xlsx · Sheet: SUM, CITY LEDGER, OWNER LEDGER</div>
-        <input type="file" id="file-input" accept=".xlsx,.xlsm,.xls">
-      </div>
-    </div>
-  </div>
-
-  <!-- APP CONTENT -->
-  <div id="app-content">
-
-    <!-- FILE BAR -->
-    <div class="file-bar" id="file-bar">
-      <span class="file-bar-icon" id="file-bar-icon">📄</span>
-      <span class="file-bar-name" id="file-bar-name"></span>
-      <span class="file-bar-info" id="file-bar-info"></span>
-      <button class="file-bar-btn" id="btn-refresh" onclick="refreshDrive()" style="display:none;">↻ Refresh</button>
-      <button class="file-bar-btn" onclick="resetApp()" id="btn-ganti-sumber" style="${APPS_SCRIPT_URL ? 'display:none' : ''}">↑ Ganti Sumber</button>
-    </div>
-
-    <!-- TABS -->
-    <div class="tabs">
-      <button class="tab active" id="tab-city" onclick="switchTab('city')">
-        City Ledger <span class="tab-count" id="count-city">0</span>
-      </button>
-      <button class="tab" id="tab-owner" onclick="switchTab('owner')">
-        Owner Ledger <span class="tab-count" id="count-owner">0</span>
-      </button>
-      <button class="tab" id="tab-summary" onclick="switchTab('summary')">
-        Summary
-      </button>
-      <button class="tab" id="tab-turnover" onclick="switchTab('turnover')">
-        Analytics
-      </button>
-    </div>
-
-    <!-- STATS -->
-    <div class="stats-grid" id="stats-grid"></div>
-
-    <!-- FILTERS -->
-    <div id="filter-bar-wrap">
-    <div class="filter-bar">
-      <div class="filter-group">
-        <label class="filter-label">Unit</label>
-        <select id="f-unit" onchange="applyFilters()"><option value="">Semua Unit</option></select>
-      </div>
-      <div class="filter-group">
-        <label class="filter-label">Aging</label>
-        <select id="f-aging" onchange="applyFilters()">
-          <option value="">Semua Aging</option>
-          <option value="0-30">&lt; 30 Hari</option>
-          <option value="31-60">31–60 Hari</option>
-          <option value="61-90">61–90 Hari</option>
-          <option value="90+"> &gt; 90 Hari</option>
-        </select>
-      </div>
-      <div class="filter-group">
-        <label class="filter-label">Last Follow Up — Dari</label>
-        <input type="date" id="f-date-from" onchange="applyFilters()">
-      </div>
-      <div class="filter-group">
-        <label class="filter-label">Last Follow Up — Sampai</label>
-        <input type="date" id="f-date-to" onchange="applyFilters()">
-      </div>
-      <div class="filter-group">
-        <label class="filter-label">Status</label>
-        <select id="f-status" onchange="applyFilters()"><option value="">Semua Status</option></select>
-      </div>
-      <div class="filter-group">
-        <label class="filter-label">Cari Perusahaan</label>
-        <input type="text" id="f-search" placeholder="Nama perusahaan..." oninput="applyFilters()" style="min-width:160px;">
-      </div>
-      <button class="btn-reset" onclick="clearFilters()">↺ Reset</button>
-    </div>
-    </div>
-
-    <div class="results-info" id="results-info"></div>
-
-    <!-- SUMMARY PANEL -->
-    <div id="summary-panel" style="display:none;">
-      <div id="summary-content"></div>
-    </div>
-
-    <!-- TURNOVER PANEL -->
-    <div id="turnover-panel" style="display:none;">
-      <div id="turnover-content"></div>
-    </div>
-
-    <!-- TABLE -->
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th onclick="sortBy('no')" style="width:42px">No <span class="sort-arrow">↕</span></th>
-            <th onclick="sortBy('unit')" style="width:65px">Unit <span class="sort-arrow">↕</span></th>
-            <th onclick="sortBy('company')" style="width:160px">Perusahaan <span class="sort-arrow">↕</span></th>
-            <th onclick="sortBy('sales')" style="width:70px">Sales <span class="sort-arrow">↕</span></th>
-            <th onclick="sortBy('guest')" style="width:110px">Guest/PIC <span class="sort-arrow">↕</span></th>
-            <th onclick="sortBy('balance')" style="width:120px">Balance <span class="sort-arrow">↕</span></th>
-            <th onclick="sortBy('billDate')" style="width:90px">Bill Date <span class="sort-arrow">↕</span></th>
-            <th onclick="sortBy('aging')" style="width:80px">Aging <span class="sort-arrow">↕</span></th>
-            <th onclick="sortBy('lastFollowUpDate')" style="width:90px">Last F/U <span class="sort-arrow">↕</span></th>
-            <th style="width:95px">Status</th>
-            <th style="width:140px">No Invoice</th>
-            <th>Timeline Follow Up</th>
-          </tr>
-        </thead>
-        <tbody id="table-body"></tbody>
-      </table>
-    </div>
-
-  </div>
-</main>
-
-<!-- SETTINGS MODAL -->
-<div class="settings-overlay" id="settings-overlay" style="display:none;" onclick="if(event.target===this)closeSettings()">
-  <div class="settings-modal">
-    <div class="settings-modal-header">
-      <div style="font-size:14px;font-weight:600;">Settings</div>
-      <button class="stat-modal-close" onclick="closeSettings()">×</button>
-    </div>
-    <div class="settings-modal-body">
-      <div style="margin-bottom:20px;">
-        <label style="font-size:11px;color:var(--text3);font-weight:500;text-transform:uppercase;letter-spacing:0.5px;display:block;margin-bottom:6px;">Apps Script URL</label>
-        <input type="text" id="settings-url-input"
-          style="width:100%;font-size:13px;padding:8px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface2);color:var(--text);font-family:inherit;outline:none;margin-bottom:8px;">
-        <div style="font-size:11px;color:var(--text3);">URL disimpan di browser ini. Setelah diubah klik Simpan & Refresh untuk memuat ulang data.</div>
-      </div>
-      <div style="display:flex;gap:8px;justify-content:flex-end;">
-        <button onclick="closeSettings()" style="font-family:inherit;font-size:13px;padding:8px 16px;border:1px solid var(--border);border-radius:8px;background:none;color:var(--text2);cursor:pointer;">Batal</button>
-        <button onclick="saveSettings()" style="font-family:inherit;font-size:13px;font-weight:500;padding:8px 20px;background:var(--accent);color:white;border:none;border-radius:8px;cursor:pointer;">Simpan & Refresh</button>
+        </section>
+        <section class="section">
+          <div class="sec-head"><div><div class="eyebrow">COGS #5</div><h2>Top Purchase</h2></div>
+            <div class="topctrl">
+              <select id="topUnit"><option value="ALL">Semua unit</option></select>
+              <select id="topDept"><option value="ALL">Semua dept</option><option>KITCHEN</option><option>BAR</option><option>EVENT</option></select>
+              <select id="topSupplier"><option value="ALL">Semua supplier</option></select>
+              <select id="topKat"><option value="ALL">Semua kategori</option></select>
+              <label class="topn">Top <input type="number" id="topN" min="1" max="100" value="10"></label>
+            </div></div>
+          <div class="sec-body"><div style="overflow-x:auto"><table id="topTable" class="daytbl">
+            <thead><tr><th>#</th><th>Item</th><th>Kategori</th><th>Supplier</th><th class="rt">Harga terakhir</th><th class="rt">Qty</th><th class="rt">Amount</th></tr></thead>
+            <tbody id="topBody"></tbody></table></div></div>
+        </section>
+        <section class="section">
+          <div class="sec-head"><div><div class="eyebrow">COGS #3</div><h2>Perlu Perhatian — Overdue</h2></div>
+            <div class="topctrl"><select id="overUnit"><option value="ALL">Semua unit</option></select><button id="overLoad" class="udbtn">Muat Overdue</button></div></div>
+          <div class="sec-body"><div id="overBody"><span class="muted" style="font-size:13px">Klik "Muat Overdue" untuk menampilkan item yang melewati jadwal order (Keyakinan TINGGI).</span></div></div>
+        </section>
       </div>
     </div>
   </div>
 </div>
 
-<div class="toast" id="toast"></div>
+<!-- ======== POPUP ======== -->
+<div id="overlay" class="hidden">
+  <div class="popup">
+    <div class="popup-head">
+      <div><h3 id="puTitle">—</h3><div class="sub" id="puSub">—</div></div>
+      <button id="puCopy" title="Salin semua ke clipboard (TSV, rapi utk Excel)">Salin</button><button id="puClose">&times;</button>
+    </div>
+    <div class="popup-body" id="puBody"></div>
+  </div>
+</div>
 
 <script>
-// ─── KONFIGURASI ─────────────────────────────────────────────────────────────
-// ⚠️ ISI URL APPS SCRIPT ANDA DI SINI — setelah diisi, upload ulang ke GitHub
-// Cara dapat URL: script.google.com → Deploy → Copy deployment URL
-const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbypzpj5wo2ytLI41N_rOUnHfqEhX3YGNmkEA9vDQQB9RRowCbkg7IEboIO9AxJ3Ymyo/exec';
+/* =========================================================
+   KONFIG — GANTI URL INI dengan Web App URL kamu (/exec)
+   ========================================================= */
+const API_URL = "https://script.google.com/macros/s/AKfycbyit7vuZRUUcSljj6nq-74WrKnWipU6DKNYw2uoqfZyQcYnVYVdUmL5iXYm5tE39teUzA/exec";
 
-// ─── STATE ───────────────────────────────────────────────────────────────────
-let allData = { city: [], owner: [] };
-let currentTab = 'city';
-let sortField = 'no';
-let sortDir = 1;
-
-// ─── STORAGE ─────────────────────────────────────────────────────────────────
-const STORAGE_KEY = 'ar_aging_data_v1';
-
-function serializeData(data) {
-  // Convert Date objects to ISO strings for JSON storage
-  return data.map(r => ({
-    ...r,
-    billDate:        r.billDate        ? r.billDate.toISOString()        : null,
-    invoiceDate:     r.invoiceDate     ? r.invoiceDate.toISOString()     : null,
-    lastFollowUpDate: r.lastFollowUpDate ? r.lastFollowUpDate.toISOString() : null,
-  }));
+/* Ambang warna Achievement (proj/budget). Ubah di sini kalau mau geser. */
+/* Rule Achievement (proj/budget), urut diperiksa dari atas: */
+function achBand(ratio){
+  if(ratio==null||!isFinite(ratio)) return null;
+  if(ratio<0.8) return {cls:"ach-red", bg:"#F4777A", text:"#7A1F1F"};
+  if(ratio<0.9) return {cls:"ach-orange", bg:"#FFB85C", text:"#7A4A00"};
+  if(ratio<=1.0) return {cls:"ach-yellow", bg:"#FFF59D", text:"#7A6A00"};
+  return {cls:"ach-green", bg:"#C5E1A5", text:"#2F5D1F"};
 }
+const ACH_BANDS = { hi:1.05, lo:0.95 }; // >=hi hijau, <lo merah, sisanya kuning (cadangan, tak lagi dipakai)
+/* Nama tampilan untuk grup merge (kunci = key di MERGE_GROUPS). */
+const GROUP_DISPLAY = { "PATIO":"PATIO & PATB", "PLMT":"PLMT & RHJ" };
 
-function deserializeData(data) {
-  // Convert ISO strings back to Date objects
-  return data.map(r => ({
-    ...r,
-    billDate:        r.billDate        ? new Date(r.billDate)        : null,
-    invoiceDate:     r.invoiceDate     ? new Date(r.invoiceDate)     : null,
-    lastFollowUpDate: r.lastFollowUpDate ? new Date(r.lastFollowUpDate) : null,
-  }));
-}
+/* ===== State ===== */
+const STATE = { token:null, role:null, allowed:null, name:null,
+  data:{}, currentMonth:null, lastActualDate:null,
+  outlets:[], clusters:[], rowsC:[], charts:{}, smMode:"month" };
 
-function saveToStorage(filename) {
-  try {
-    const payload = {
-      filename,
-      savedAt: new Date().toISOString(),
-      city:  serializeData(allData.city),
-      owner: serializeData(allData.owner),
-    };
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-  } catch(e) {
-    // Storage full or unavailable — silently ignore
-    console.warn('localStorage save failed:', e);
-  }
-}
-
-function loadFromStorage() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return false;
-    const payload = JSON.parse(raw);
-    allData.city  = deserializeData(payload.city  || []);
-    allData.owner = deserializeData(payload.owner || []);
-    if (!allData.city.length && !allData.owner.length) return false;
-    // Show app
-    document.getElementById('count-city').textContent  = allData.city.length;
-    document.getElementById('count-owner').textContent = allData.owner.length;
-    document.getElementById('upload-section').style.display = 'none';
-    document.getElementById('app-content').style.display    = 'block';
-    const savedAt = new Date(payload.savedAt).toLocaleDateString('id-ID',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
-    document.getElementById('file-bar-name').textContent = payload.filename || 'Data tersimpan';
-    document.getElementById('file-bar-info').textContent = `— ${allData.city.length} City Ledger, ${allData.owner.length} Owner Ledger  ·  Disimpan ${savedAt}`;
-    return true;
-  } catch(e) {
-    console.warn('localStorage load failed:', e);
-    return false;
-  }
-}
-
-function clearStorage() {
-  localStorage.removeItem(STORAGE_KEY);
-}
-
-// ─── DATE ────────────────────────────────────────────────────────────────────
-document.getElementById('header-date').textContent = new Date().toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
-
-// ─── UPLOAD ──────────────────────────────────────────────────────────────────
-const zone = document.getElementById('upload-zone');
-const fileInput = document.getElementById('file-input');
-
-zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('drag-over'); });
-zone.addEventListener('dragleave', () => zone.classList.remove('drag-over'));
-zone.addEventListener('drop', e => { e.preventDefault(); zone.classList.remove('drag-over'); handleFile(e.dataTransfer.files[0]); });
-zone.addEventListener('click', () => fileInput.click());
-fileInput.addEventListener('change', e => handleFile(e.target.files[0]));
-
-function showLoading() {
-  const bar = document.getElementById('loading-bar');
-  bar.style.transform = 'scaleX(0.7)';
-}
-function hideLoading() {
-  const bar = document.getElementById('loading-bar');
-  bar.style.transform = 'scaleX(1)';
-  setTimeout(() => bar.style.transform = 'scaleX(0)', 300);
-}
-
-function handleFile(file) {
-  if (!file) return;
-  if (!file.name.match(/\.(xlsx|xlsm|xls)$/i)) { showToast('Format file tidak didukung. Gunakan .xlsx'); return; }
-  showLoading();
-  const reader = new FileReader();
-  reader.onload = e => {
-    try {
-      const wb = XLSX.read(e.target.result, { type: 'array', cellDates: false });
-      parseWorkbook(wb, file.name);
-      hideLoading();
-    } catch(err) {
-      hideLoading();
-      showToast('Gagal membaca file: ' + err.message);
-    }
-  };
-  reader.readAsArrayBuffer(file);
-}
-
-function parseWorkbook(wb, filename) {
-  const citySheet = findSheet(wb, ['CITY LEDGER', 'CITY', 'CITY_LEDGER']);
-  const ownerSheet = findSheet(wb, ['OWNER LEDGER', 'OWNER', 'OWNER_LEDGER']);
-  if (!citySheet && !ownerSheet) { showToast('Sheet CITY LEDGER atau OWNER LEDGER tidak ditemukan'); return; }
-  allData.city = citySheet ? parseSheet(wb.Sheets[citySheet]) : [];
-  allData.owner = ownerSheet ? parseSheet(wb.Sheets[ownerSheet]) : [];
-  document.getElementById('count-city').textContent = allData.city.length;
-  document.getElementById('count-owner').textContent = allData.owner.length;
-  document.getElementById('upload-section').style.display = 'none';
-  document.getElementById('app-content').style.display = 'block';
-  document.getElementById('file-bar-name').textContent = filename;
-  document.getElementById('file-bar-info').textContent = `— ${allData.city.length} City Ledger, ${allData.owner.length} Owner Ledger`;
-  saveToStorage(filename);
-  switchTab('city', true);
-  showToast(`Berhasil memuat ${allData.city.length + allData.owner.length} data`);
-}
-
-function findSheet(wb, names) {
-  for (const n of names) {
-    const found = wb.SheetNames.find(s => s.toUpperCase().replace(/\s+/g,'_') === n.replace(/\s+/g,'_'));
-    if (found) return found;
-  }
-  return null;
-}
-
-function parseSheet(ws) {
-  // Use raw:true to get actual values (numbers for dates), then read date cells directly
-  const rows = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' });
-
-  // Dapatkan origin row dari !ref (sheet mungkin tidak mulai dari A1)
-  // Misal kalau !ref = "A3:M500", origin row = 2 (0-based)
-  let originRow = 0;
-  if (ws['!ref']) {
-    try {
-      const range = XLSX.utils.decode_range(ws['!ref']);
-      originRow = range.s.r;
-    } catch(e) { originRow = 0; }
-  }
-
-  // find header row
-  let headerIdx = -1;
-  for (let i = 0; i < Math.min(10, rows.length); i++) {
-    const row = rows[i];
-    if (row.some(c => String(c).toLowerCase().trim() === 'no') && row.some(c => String(c).toLowerCase().trim() === 'unit')) {
-      headerIdx = i; break;
-    }
-  }
-  if (headerIdx === -1) return [];
-
-  const headers = rows[headerIdx].map(h => String(h).toLowerCase().trim());
-  const colNo       = headers.findIndex(h => h === 'no');
-  const colUnit     = headers.findIndex(h => h === 'unit');
-  const colBillArt  = headers.findIndex(h => h === 'bill art');
-  const colCompany  = headers.findIndex(h => h.includes('company'));
-  const colGuest    = headers.findIndex(h => h.includes('guest'));
-  const colSales    = headers.findIndex(h => h === 'sales');
-  const colBillDate = headers.findIndex(h => h === 'bill date');
-  const colBalance  = headers.findIndex(h => h === 'balance');
-  const colInvDate  = headers.findIndex(h => h === 'invoice date');
-  const colNoInv    = headers.findIndex(h => h.includes('no invoice') || h === 'no inv');
-  const colStatus   = headers.findIndex(h => h.includes('status'));
-  const colFollowUp = headers.findIndex(h => h.includes('follow') || h.includes('last'));
-
-  const results = [];
-  for (let i = headerIdx + 1; i < rows.length; i++) {
-    const row = rows[i];
-    if (!row || row.every(c => c === '' || c === null || c === undefined)) continue;
-
-    const noRaw = colNo >= 0 ? row[colNo] : '';
-    const noVal = Number(noRaw);
-    if (!noRaw || isNaN(noVal) || noVal <= 0) continue;
-
-    // Read balance — raw number
-    const balance = colBalance >= 0 ? (parseFloat(row[colBalance]) || 0) : 0;
-
-    // Read dates directly from worksheet cells via cell reference
-    // i = index di array rows (0-based), originRow = baris awal sheet di Excel (0-based)
-    // Jadi baris Excel actual = i + originRow (sudah dihandle di readDateCell)
-    const billDate  = readDateCell(ws, colBillDate, i, originRow);
-    const invDate   = readDateCell(ws, colInvDate,  i, originRow);
-
-    const followUpText = colFollowUp >= 0 ? String(row[colFollowUp]).trim() : '';
-    const lastFUDate = extractLastDate(followUpText);
-    const entries = splitFollowUpEntries(followUpText);
-
-    results.push({
-      no: noVal,
-      unit:    colUnit    >= 0 ? String(row[colUnit]).trim() : '',
-      art:     colBillArt >= 0 ? String(row[colBillArt]).trim() : '',
-      company: colCompany >= 0 ? String(row[colCompany]).trim() : '',
-      guest:   colGuest   >= 0 ? String(row[colGuest]).trim() : '',
-      sales:   colSales   >= 0 ? String(row[colSales]).trim() : '',
-      billDate,
-      balance,
-      invoiceDate: invDate,
-      noInv:   colNoInv   >= 0 ? String(row[colNoInv]).trim() : '',
-      status:  colStatus  >= 0 ? String(row[colStatus]).trim() : '',
-      followUp: followUpText,
-      lastFollowUpDate: lastFUDate,
-      entries,
-      aging: billDate ? Math.floor((new Date() - billDate) / 86400000) : null,
-    });
-  }
-  return results;
-}
-
-// Read a date cell directly from worksheet — handles Excel serial date numbers
-// rowIdx = 0-based row index dari sheet_to_json (sudah memperhitungkan origin sheet)
-// originRow = baris awal sheet (dari !ref), default 0
-function readDateCell(ws, colIdx, rowIdx, originRow = 0) {
-  if (colIdx < 0) return null;
-  // Konversi kolom ke huruf Excel — support kolom AA, AB, dst.
-  // Pakai utility SheetJS supaya akurat
-  const cellRef = XLSX.utils.encode_cell({ c: colIdx, r: rowIdx + originRow });
-  const cell = ws[cellRef];
-  if (!cell) return null;
-
-  // Prioritas 1: Excel serial number (paling akurat, no timezone games)
-  // Range valid: 1 (1900-01-01) sampai ~80000 (~2119)
-  if (typeof cell.v === 'number' && cell.v > 1 && cell.v < 80000) {
-    const d = XLSX.SSF.parse_date_code(cell.v);
-    if (d && d.y && d.m && d.d) return new Date(d.y, d.m - 1, d.d);
-  }
-
-  // Prioritas 2: Date object (kalau cellDates: true atau cell punya Date langsung)
-  // Pakai UTC getters untuk hindari timezone offset
-  if (cell.v instanceof Date) {
-    if (isNaN(cell.v)) return null;
-    // Build local-midnight Date dari komponen UTC supaya konsisten dgn fmtDate
-    return new Date(cell.v.getUTCFullYear(), cell.v.getUTCMonth(), cell.v.getUTCDate());
-  }
-
-  // Prioritas 3: Formatted string fallback (jarang terpakai karena raw:true di parseSheet)
-  const s = String(cell.w || cell.v || '').trim();
-  return parseDateStr(s);
-}
-
-function parseDateStr(s) {
-  if (!s) return null;
-  // yyyy-mm-dd
-  if (/^\d{4}-\d{2}-\d{2}/.test(s)) { const d = new Date(s); return isNaN(d) ? null : d; }
-  // dd/mm/yyyy or dd/mm/yy
-  const m1 = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
-  if (m1) {
-    let [,d,mo,y] = m1; if (y.length===2) y='20'+y;
-    const dt = new Date(+y,+mo-1,+d); return isNaN(dt)?null:dt;
-  }
-  // d-mmm-yy like 18-Sep-25
-  const m2 = s.match(/^(\d{1,2})-([A-Za-z]{3})-(\d{2,4})/);
-  if (m2) {
-    const months={jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};
-    let [,d,mo,y] = m2; if (y.length===2) y='20'+y;
-    const dt = new Date(+y, months[mo.toLowerCase()]??0, +d); return isNaN(dt)?null:dt;
-  }
-  return null;
-}
-
-function extractLastDate(text) {
-  if (!text) return null;
-  const dates = [];
-  let m;
-  // Today as local midnight — used as upper bound so future typos are ignored
-  const today = new Date(); 
-  const todayMidnight = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1); // +1 to include today
-
-  // dd/mm/yyyy or dd/mm/yy  e.g. 19/09/2025 or 20/04/26
-  const re1 = /(\d{1,2})\/(\d{1,2})\/(\d{2,4})/g;
-  while ((m = re1.exec(text)) !== null) {
-    let [,d,mo,y] = m;
-    if (y.length === 2) y = '20' + y;
-    if (+mo < 1 || +mo > 12 || +d < 1 || +d > 31) continue;
-    const dt = new Date(+y, +mo-1, +d);
-    if (!isNaN(dt) && dt.getFullYear() >= 2020 && dt < todayMidnight) dates.push(dt);
-  }
-  // DDMMYY standalone — e.g. 080426 = 08/04/2026
-  const re2 = /(?<!\d)([0-3]\d)([01]\d)(\d{2})(?!\d)/g;
-  while ((m = re2.exec(text)) !== null) {
-    let [,d,mo,y] = m;
-    if (+mo < 1 || +mo > 12 || +d < 1 || +d > 31) continue;
-    const dt = new Date(2000 + +y, +mo-1, +d);
-    if (!isNaN(dt) && dt.getFullYear() >= 2020 && dt < todayMidnight) dates.push(dt);
-  }
-  if (!dates.length) return null;
-  return dates.reduce((a,b) => a > b ? a : b);
-}
-
-function splitFollowUpEntries(text) {
-  if (!text) return [];
-  // Find all date-start positions (dd/mm/yy or DDMMYY), then slice between them
-  const DATE_RE = /(?<!\d)(\d{1,2}\/\d{1,2}\/\d{2,4}[:\s]|[0-3]\d[01]\d\d{2}\s)/g;
-  const positions = [];
-  let m;
-  while ((m = DATE_RE.exec(text)) !== null) positions.push(m.index);
-  if (!positions.length) return [text.trim()].filter(p => p.length > 4);
-  return positions.map((pos, i) => {
-    const end = i + 1 < positions.length ? positions[i + 1] : text.length;
-    return text.slice(pos, end).replace(/^[\s,;.]+/, '').replace(/[,\s.]+$/, '').trim();
-  }).filter(p => p.length > 4);
-}
-
-// ─── FILTERS ─────────────────────────────────────────────────────────────────
-function populateFilterOptions() {
-  const data = allData[currentTab];
-  const units = [...new Set(data.map(r=>r.unit).filter(Boolean))].sort();
-  const statuses = [...new Set(data.map(r=>r.status).filter(Boolean))].sort();
-  const unitSel = document.getElementById('f-unit');
-  const statusSel = document.getElementById('f-status');
-  const curUnit = unitSel.value;
-  const curStatus = statusSel.value;
-  unitSel.innerHTML = '<option value="">Semua Unit</option>' + units.map(u=>`<option${u===curUnit?' selected':''}>${u}</option>`).join('');
-  statusSel.innerHTML = '<option value="">Semua Status</option>' + statuses.map(s=>`<option${s===curStatus?' selected':''}>${s}</option>`).join('');
-}
-
-function applyFilters() {
-  const unit = document.getElementById('f-unit').value;
-  const aging = document.getElementById('f-aging').value;
-  const dateFrom = document.getElementById('f-date-from').value;
-  const dateTo = document.getElementById('f-date-to').value;
-  const status = document.getElementById('f-status').value;
-  const search = document.getElementById('f-search').value.toLowerCase().trim();
-
-  let data = [...allData[currentTab]];
-
-  if (unit) data = data.filter(r => r.unit === unit);
-  if (status) data = data.filter(r => r.status === status);
-  if (search) data = data.filter(r => r.company.toLowerCase().includes(search) || r.guest.toLowerCase().includes(search));
-
-  if (aging) {
-    data = data.filter(r => {
-      const d = r.aging;
-      if (d === null) return false;
-      if (aging === '0-30') return d <= 30;
-      if (aging === '31-60') return d > 30 && d <= 60;
-      if (aging === '61-90') return d > 60 && d <= 90;
-      if (aging === '90+') return d > 90;
-      return true;
-    });
-  }
-
-  // Date filter: handled inside renderTable per-entry (no row hiding)
-  // parseLocalDate helper used there too
-  
-
-  // Sort
-  data.sort((a,b) => {
-    let va = a[sortField], vb = b[sortField];
-    if (va === null) va = sortDir === 1 ? Infinity : -Infinity;
-    if (vb === null) vb = sortDir === 1 ? Infinity : -Infinity;
-    if (typeof va === 'string') return sortDir * va.localeCompare(vb);
-    return sortDir * (va - vb);
+/* ===== Helper: panggil API (text/plain hindari CORS preflight) ===== */
+async function api(payload){
+  const res = await fetch(API_URL, {
+    method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"},
+    body:JSON.stringify(payload), redirect:"follow"
   });
-
-  renderStats(data);
-  renderTable(data, dateFrom, dateTo);
-
-  const total = allData[currentTab].length;
-  document.getElementById('results-info').innerHTML = `Menampilkan <span>${data.length}</span> dari <span>${total}</span> data`;
+  const txt = await res.text();
+  return JSON.parse(txt);
 }
 
-function clearFilters() {
-  document.getElementById('f-unit').value = '';
-  document.getElementById('f-aging').value = '';
-  document.getElementById('f-date-from').value = '';
-  document.getElementById('f-date-to').value = '';
-  document.getElementById('f-status').value = '';
-  document.getElementById('f-search').value = '';
-  applyFilters();
+/* ===== Date helpers (TZ-safe: ambil 10 char pertama) ===== */
+function dstr(v){ // -> 'YYYY-MM-DD' apa pun bentuk inputnya
+  if(v==null) return "";
+  if(v instanceof Date){ // jaga-jaga kalau JSON kirim Date-like (tdk biasa)
+    return v.toISOString().slice(0,10);
+  }
+  const s = String(v);
+  return s.length>=10 ? s.slice(0,10) : s;
 }
+function ym(v){ return dstr(v).slice(0,7); }   // 'YYYY-MM'
 
-// ─── SORT ─────────────────────────────────────────────────────────────────────
-function sortBy(field) {
-  if (sortField === field) sortDir *= -1;
-  else { sortField = field; sortDir = 1; }
-  document.querySelectorAll('th').forEach(th => th.classList.remove('sorted'));
-  event.currentTarget.classList.add('sorted');
-  event.currentTarget.querySelector('.sort-arrow').textContent = sortDir === 1 ? '↑' : '↓';
-  applyFilters();
-}
-
-// ─── RENDER STATS ─────────────────────────────────────────────────────────────
-let _lastStatsData = [];
-
-function renderStats(data) {
-  _lastStatsData = data;
-  const total   = data.reduce((s,r)=>s+r.balance,0);
-  const over90List = data.filter(r=>r.aging>90);
-  const noFUList   = data.filter(r=>!r.lastFollowUpDate);
-  const staleList  = data.filter(r=>{
-    if (!r.lastFollowUpDate) return true;
-    return Math.floor((new Date()-r.lastFollowUpDate)/86400000) > 14;
+// Lookup jenis hari dari DIM_TANGGAL: 'WEEKEND' | 'LIBUR' | 'NORMAL', + nama hari pendek.
+const HARI_PENDEK={Senin:"Sen",Selasa:"Sel",Rabu:"Rab",Kamis:"Kam",Jumat:"Jum",Sabtu:"Sab",Minggu:"Min"};
+function dayInfoMap(){
+  if(STATE._dayInfo) return STATE._dayInfo;
+  const dim=STATE.data.DIM_TANGGAL||[]; const map={};
+  dim.forEach(d=>{
+    const date=dstr(d.Tanggal);
+    const isWeekend = d.Hari==="Sabtu"||d.Hari==="Minggu"|| String(d.Is_Weekend||"").toLowerCase()==="ya";
+    const isHoliday = String(d.Kategori_Hari||"").toUpperCase()==="LIBUR_NASIONAL";
+    map[date]={hari:d.Hari||"",pendek:HARI_PENDEK[d.Hari]||"",
+      type: isHoliday?"LIBUR":(isWeekend?"WEEKEND":"NORMAL"),
+      keterangan: d.Keterangan||""};
   });
-  document.getElementById('stats-grid').innerHTML = `
-    <div class="stat-card">
-      <div class="stat-label">Total Piutang</div>
-      <div class="stat-value accent">${fmtIDR(total)}</div>
-      <div class="stat-sub">${data.length} invoice</div>
-    </div>
-    <div class="stat-card clickable" onclick="showStatModal('over90')" title="Klik untuk lihat detail">
-      <div class="stat-label">Overdue &gt;90 Hari ›</div>
-      <div class="stat-value danger">${fmtIDR(over90List.reduce((s,r)=>s+r.balance,0))}</div>
-      <div class="stat-sub">${over90List.length} invoice</div>
-    </div>
-    <div class="stat-card clickable" onclick="showStatModal('nofu')" title="Klik untuk lihat detail">
-      <div class="stat-label">Tanpa Follow Up Jelas ›</div>
-      <div class="stat-value warning">${noFUList.length}</div>
-      <div class="stat-sub">invoice</div>
-    </div>
-    <div class="stat-card clickable" onclick="showStatModal('stale')" title="Klik untuk lihat detail">
-      <div class="stat-label">F/U &gt;14 Hari Lalu ›</div>
-      <div class="stat-value warning">${staleList.length}</div>
-      <div class="stat-sub">perlu follow up ulang</div>
-    </div>
-  `;
+  STATE._dayInfo=map; return map;
 }
 
-function showStatModal(type) {
-  const data = _lastStatsData;
-  let rows = [], title = '';
+/* ===== Format angka -> Mio/Bio ===== */
+function fmt(n){
+  if(n==null||isNaN(n)) return "—";
+  const a=Math.abs(n);
+  if(a>=1e9) return (n/1e9).toFixed(2).replace(/\.?0+$/,"")+" Bio";
+  if(a>=1e6) return (n/1e6).toFixed(1).replace(/\.0$/,"")+" Mio";
+  return n.toLocaleString("id-ID");
+}
+function pct(n){ return (n==null||!isFinite(n))?"—":(n*100).toFixed(0)+"%"; }
+/* ===== FORMAT UANG: tampilan ringkas (Bio/Mio), klik -> salin integer bersih ===== */
+function fmtFull(n){ return (n==null||isNaN(n))?"\u2014":Math.round(n).toLocaleString("en-US"); } // 4,819,663,476 utk dibaca
+function money(n){ // tabel depan: ringkas Bio/Mio; klik tetap salin integer penuh (data-raw)
+  if(n==null||isNaN(n)) return '<span>\u2014</span>';
+  return '<span class="num" data-raw="'+Math.round(n)+'">'+fmt(n)+'</span>';
+}
+function moneyFull(n){ // popup: nilai penuh tanpa desimal (mudah blok/salin)
+  if(n==null||isNaN(n)) return '<span>\u2014</span>';
+  return '<span class="num" data-raw="'+Math.round(n)+'">'+fmtFull(n)+'</span>';
+}
+let _toastT=null;
+function toast(msg){ let t=document.getElementById("toast"); if(!t){t=document.createElement("div");t.id="toast";document.body.appendChild(t);}
+  t.textContent=msg; t.classList.add("show"); clearTimeout(_toastT); _toastT=setTimeout(()=>t.classList.remove("show"),1600); }
+function copyRaw(raw){ // salin INTEGER BERSIH (tanpa pemisah) -> aman paste ke Excel locale apa pun
+  const clean=String(raw);
+  const done=()=>toast("Tersalin: "+Number(clean).toLocaleString("en-US"));
+  if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(clean).then(done).catch(()=>fallbackCopy(clean,done)); }
+  else fallbackCopy(clean,done);
+}
+function fallbackCopy(txt,cb){ const ta=document.createElement("textarea"); ta.value=txt; ta.style.position="fixed"; ta.style.opacity="0";
+  document.body.appendChild(ta); ta.select(); try{document.execCommand("copy");}catch(e){} document.body.removeChild(ta); cb&&cb(); }
+document.addEventListener("click",e=>{ const el=e.target.closest(".num[data-raw]"); if(el){ e.stopPropagation(); copyRaw(el.dataset.raw); } });
 
-  if (type === 'over90') {
-    title = 'Overdue > 90 Hari';
-    rows = data.filter(r=>r.aging>90)
-      .sort((a,b)=>b.balance-a.balance)
-      .map(r => ({
-        unit: r.unit, company: r.company,
-        line1: fmtIDR(r.balance),
-        line2: r.aging + ' hari · ' + (r.noInv || '—')
-      }));
-  } else if (type === 'nofu') {
-    title = 'Tanpa Follow Up Jelas';
-    rows = data.filter(r=>!r.lastFollowUpDate)
-      .sort((a,b)=>b.balance-a.balance)
-      .map(r => ({
-        unit: r.unit, company: r.company,
-        line1: fmtIDR(r.balance),
-        line2: r.noInv || '—'
-      }));
-  } else if (type === 'stale') {
-    title = 'Follow Up > 14 Hari Lalu';
-    rows = data.filter(r=>{
-        if (!r.lastFollowUpDate) return true;
-        return Math.floor((new Date()-r.lastFollowUpDate)/86400000) > 14;
-      })
-      .sort((a,b)=>{
-        const da = a.lastFollowUpDate ? a.lastFollowUpDate : new Date(0);
-        const db = b.lastFollowUpDate ? b.lastFollowUpDate : new Date(0);
-        return da - db; // paling lama tidak di-FU di atas
-      })
-      .map(r => ({
-        unit: r.unit, company: r.company,
-        line1: r.lastFollowUpDate ? 'Last F/U: ' + fmtDate(r.lastFollowUpDate) : 'Belum ada F/U',
-        line2: r.noInv || '—'
-      }));
-  }
-
-  if (!rows.length) { showToast('Tidak ada data'); return; }
-
-  const rowsHtml = rows.map(r => `
-    <div class="stat-modal-row">
-      <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">
-        <span class="badge b-blue" style="font-size:10px;flex-shrink:0">${r.unit}</span>
-        <span class="stat-modal-company">${r.company}</span>
-      </div>
-      <div class="stat-modal-meta">
-        <span style="font-weight:500;color:var(--text)">${r.line1}</span>
-        <span>${r.line2}</span>
-      </div>
-    </div>`).join('');
-
-  const modal = document.createElement('div');
-  modal.className = 'stat-modal-overlay';
-  modal.innerHTML = `
-    <div class="stat-modal">
-      <div class="stat-modal-header">
-        <div class="stat-modal-title">${title} <span style="color:var(--text3);font-weight:400">(${rows.length})</span></div>
-        <button class="stat-modal-close" onclick="this.closest('.stat-modal-overlay').remove()">×</button>
-      </div>
-      <div class="stat-modal-body">${rowsHtml}</div>
-    </div>`;
-  modal.addEventListener('click', e => { if (e.target === modal) modal.remove(); });
-  document.body.appendChild(modal);
+/* ===== Rows->objects pakai headers ===== */
+function rowsToObjs(headers,rows){
+  return rows.filter(r=>r.some(c=>c!==""&&c!=null)).map(r=>{const o={};headers.forEach((h,i)=>o[String(h).trim()]=r[i]);return o;});
 }
 
-// ─── RENDER TABLE ─────────────────────────────────────────────────────────────
-function parseLocalDate(s) {
-  if (!s) return null;
-  const [y,mo,d] = s.split('-').map(Number);
-  return new Date(y, mo-1, d);
+/* =========================================================
+   LOGIN
+   ========================================================= */
+const $=id=>document.getElementById(id);
+$("loginBtn").onclick = doLogin;
+$("pin").addEventListener("keydown",e=>{ if(e.key==="Enter") doLogin(); });
+
+async function doLogin(){
+  const pin=$("pin").value.trim();
+  $("loginErr").textContent="";
+  if(!pin){ $("loginErr").textContent="PIN belum diisi."; return; }
+  if(API_URL.indexOf("GANTI")===0){ $("loginErr").textContent="API_URL belum diisi di kode."; return; }
+  $("loginBtn").disabled=true; $("loginBtn").textContent="Memeriksa…";
+  try{
+    const r=await api({action:"login",pin});
+    if(!r.ok){ $("loginErr").textContent=r.error||"PIN salah."; return; }
+    STATE.token=r.token; STATE.role=r.role; STATE.allowed=r.allowed; STATE.name=r.nama;
+    $("login").classList.add("hidden"); $("app").classList.remove("hidden");
+    $("whoName2").textContent=r.nama; $("whoRole2").textContent=r.role;
+    await boot();
+  }catch(e){ $("loginErr").textContent="Gagal terhubung: "+e.message; }
+  finally{ $("loginBtn").disabled=false; $("loginBtn").textContent="Masuk"; }
 }
 
-// Extract the first date from an entry string, return as Date or null
-function entryDate(entryText) {
-  // dd/mm/yy or dd/mm/yyyy
-  let m = entryText.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
-  if (m) {
-    let [,d,mo,y] = m;
-    if (y.length === 2) y = '20' + y;
-    const dt = new Date(+y, +mo-1, +d);
-    return isNaN(dt) ? null : dt;
-  }
-  // DDMMYY at start e.g. 080426
-  m = entryText.match(/^([0-3]\d)([01]\d)(\d{2})/);
-  if (m) {
-    let [,d,mo,y] = m;
-    if (+mo < 1 || +mo > 12 || +d < 1 || +d > 31) return null;
-    const dt = new Date(2000 + +y, +mo-1, +d);
-    return isNaN(dt) ? null : dt;
-  }
-  return null;
+/* ===== ambil 1 tab, return objects (atau null kalau tak boleh/akses) ===== */
+async function getTab(tab){
+  const r=await api({action:"getData",token:STATE.token,tab});
+  if(!r.ok) return {error:r.error,rows:null};
+  return {rows:rowsToObjs(r.headers,r.rows),headers:r.headers};
 }
 
-function renderTable(data, dateFrom, dateTo) {
-  const fromDate = parseLocalDate(dateFrom);
-  const toDate   = parseLocalDate(dateTo);
-
-  const tbody = document.getElementById('table-body');
-  if (!data.length) {
-    tbody.innerHTML = `<tr><td colspan="11" class="no-data">Tidak ada data yang cocok dengan filter yang dipilih</td></tr>`;
-    return;
-  }
-  tbody.innerHTML = data.map((r,i) => {
-    const agingBadge = getAgingBadge(r.aging);
-
-    // Filter entries by date range if set
-    let visibleEntries = r.entries;
-    if (fromDate || toDate) {
-      visibleEntries = r.entries.filter(e => {
-        const ed = entryDate(e);
-        if (!ed) return false; // entry has no recognizable date — hide when filter active
-        const edDay = new Date(ed.getFullYear(), ed.getMonth(), ed.getDate());
-        if (fromDate && edDay < fromDate) return false;
-        if (toDate   && edDay > toDate)   return false;
-        return true;
-      });
-    }
-
-    const timelineContent = visibleEntries.length
-      ? visibleEntries.map((e, idx) => {
-          const isLatest = idx === visibleEntries.length - 1;
-          return `<div class="tl-entry${isLatest ? ' latest' : ''}">${normalizeDatesInText(e)}</div>`;
-        }).join('')
-      : `<span style="color:var(--text3);font-size:11px">${(fromDate||toDate) ? 'Tidak ada follow up di rentang ini' : 'Tidak ada catatan'}</span>`;
-
-    const timeline = `<div class="timeline">${timelineContent}</div>`;
-    const lastFU = r.lastFollowUpDate
-      ? `<span style="font-weight:500">${fmtDate(r.lastFollowUpDate)}</span>`
-      : `<span style="color:var(--text3)">—</span>`;
-    const statusBadge = r.status
-      ? `<span class="badge b-green" style="font-size:10px">${r.status}</span>`
-      : `<span class="badge b-gray" style="font-size:10px">—</span>`;
-    return `<tr>
-      <td style="color:var(--text3);font-size:12px">${i+1}</td>
-      <td><span class="badge b-blue">${r.unit||'—'}</span></td>
-      <td>
-        <div style="font-weight:500;font-size:13px">${r.company||'—'}</div>
-      </td>
-      <td style="font-size:12px;color:var(--text2)">${r.sales && r.sales !== '-' ? r.sales : '<span style="color:var(--text3)">—</span>'}</td>
-      <td style="font-size:12px;color:var(--text2)">${r.guest && r.guest !== '-' && r.guest.trim() ? r.guest : '<span style="color:var(--text3)">—</span>'}</td>
-      <td><span class="amount">${fmtIDR(r.balance)}</span></td>
-      <td style="font-size:12px;color:var(--text2)">${r.billDate ? fmtDate(r.billDate) : '<span style="color:var(--text3)">—</span>'}</td>
-      <td>${agingBadge}</td>
-      <td style="font-size:12px">${lastFU}</td>
-      <td>${statusBadge}</td>
-      <td style="font-size:11px;color:var(--text2);word-break:break-all">${r.noInv || '<span style="color:var(--text3)">—</span>'}</td>
-      <td>${timeline}</td>
-    </tr>`;
-  }).join('');
+/* ===== ambil banyak tab dalam 1 eksekusi script (lebih cepat dari getTab x N) ===== */
+async function getTabsBatch(tabs){
+  const r=await api({action:"getDataBatch",token:STATE.token,tabs});
+  if(!r.ok) throw new Error(r.error||"getDataBatch gagal");
+  return r.results; // {tabName: {ok,headers,rows,...} atau {ok:false,error}}
 }
 
-// ─── HELPERS ─────────────────────────────────────────────────────────────────
-function getAgingBadge(days) {
-  if (days === null) return '<span class="badge b-gray">—</span>';
-  if (days <= 30) return `<span class="badge b-green">&lt;30 hr</span>`;
-  if (days <= 60) return `<span class="badge b-blue">31–60 hr</span>`;
-  if (days <= 90) return `<span class="badge b-orange">61–90 hr</span>`;
-  return `<span class="badge b-red">&gt;90 hr</span>`;
-}
-
-const MONTHS_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-
-function fmtDate(d) {
-  if (!d) return '—';
-  const dd = String(d.getDate()).padStart(2,'0');
-  const mm = MONTHS_SHORT[d.getMonth()];
-  const yy = String(d.getFullYear()).slice(-2);
-  return `${dd}-${mm}-${yy}`;
-}
-
-// Convert all date patterns inside a text string to dd-Mmm-yy
-function normalizeDatesInText(text) {
-  if (!text) return text;
-  // Replace dd/mm/yyyy or dd/mm/yy
-  let out = text.replace(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})/g, (match, d, mo, y) => {
-    if (+mo < 1 || +mo > 12 || +d < 1 || +d > 31) return match;
-    if (y.length === 2) y = '20' + y;
-    const dt = new Date(+y, +mo-1, +d);
-    return isNaN(dt) ? match : fmtDate(dt);
+/* =========================================================
+   BOOT — tarik data, hitung, render
+   ========================================================= */
+async function boot(){
+  showErr("");
+  const need=["Revenue_Master","Budget_Master","Forecast_Output","Event_Pipeline","DIM_UNIT","DIM_TANGGAL"];
+  const missing=[];
+  let results;
+  try{ results = await getTabsBatch(need); }
+  catch(e){ showErr("Gagal mengambil data: "+e.message); return; }
+  need.forEach(t=>{
+    const r=results[t];
+    if(!r || !r.ok){ missing.push(t+" ("+((r&&r.error)||"tidak ada respons")+")"); STATE.data[t]=[]; }
+    else STATE.data[t]=rowsToObjs(r.headers,r.rows);
   });
-  // Replace DDMMYY standalone (e.g. 080426 → 08-Apr-26)
-  out = out.replace(/(?<!\d)([0-3]\d)([01]\d)(\d{2})(?!\d)/g, (match, d, mo, y) => {
-    if (+mo < 1 || +mo > 12 || +d < 1 || +d > 31) return match;
-    const dt = new Date(2000 + +y, +mo-1, +d);
-    if (isNaN(dt) || dt.getFullYear() < 2020) return match;
-    return fmtDate(dt);
+  if(missing.length){
+    showErr("Sebagian data tidak bisa diakses untuk role ini: "+missing.join("; ")+
+      ". Bagian terkait akan kosong.");
+  }
+
+  computePeriod();
+  buildFilters();
+  computeSectionC();
+  renderKPI();
+  renderTableC();
+  renderTableD();
+  renderDailyChart();
+  renderSmallMultiples();
+}
+
+/* ===== tentukan bulan berjalan = bulan dari tanggal aktual TERBARU ===== */
+function computePeriod(){
+  const rev=STATE.data.Revenue_Master||[];
+  let maxd="";
+  rev.forEach(r=>{const d=dstr(r.Tanggal); if(d>maxd) maxd=d;});
+  STATE.lastActualDate=maxd;
+  STATE.currentMonth=maxd.slice(0,7);
+  $("periodLabel").textContent="Periode: "+(STATE.currentMonth||"—")+
+    "  ·  data aktual s/d "+(maxd||"—");
+}
+
+/* ===== filter cluster (Grup) -> outlet, dari DIM_UNIT ===== */
+function buildFilters(){
+  const dim=STATE.data.DIM_UNIT||[];
+  const clusters=[...new Set(dim.map(d=>d.Grup).filter(Boolean))].sort();
+  STATE.clusters=clusters;
+  const fc=$("fCluster");
+  clusters.forEach(c=>{const o=document.createElement("option");o.value=c;o.textContent=c;fc.appendChild(o);});
+  fillOutletOptions("ALL");
+  fc.onchange=()=>{ fillOutletOptions(fc.value); rerender(); };
+  $("fOutlet").onchange=rerender;
+}
+function fillOutletOptions(cluster){
+  const dim=STATE.data.DIM_UNIT||[];
+  const fo=$("fOutlet"); fo.innerHTML='<option value="ALL">Semua</option>';
+  const seen=new Set();
+  dim.filter(d=>cluster==="ALL"||d.Grup===cluster).forEach(d=>{
+    const g=memberOfGroup(d.Outlet);
+    const val=g||d.Outlet, txt=g?displayName(g):d.Outlet;
+    if(seen.has(val)) return; seen.add(val);
+    const o=document.createElement("option");o.value=val;o.textContent=txt;fo.appendChild(o);
   });
+}
+function activeOutlets(){
+  const dim=STATE.data.DIM_UNIT||[];
+  const c=$("fCluster").value, o=$("fOutlet").value;
+  let list=dim.map(d=>d.Outlet);
+  if(c!=="ALL") list=dim.filter(d=>d.Grup===c).map(d=>d.Outlet);
+  if(o!=="ALL"){
+    const members = MERGE_GROUPS[o] || [o]; // kalau o = key grup -> lebarkan ke anggota
+    list=list.filter(x=>members.includes(x));
+  }
+  return list;
+}
+function rerender(){
+  computeSectionC(); renderKPI(); renderTableC(); renderDailyChart();
+  renderTableD(); renderSmallMultiples();
+}
+
+/* =========================================================
+   AGREGASI
+   ========================================================= */
+// budget lookup: kode Budget per Unit/Outlet. PLS khusus (TIGADARI+PIDARI -> PLS).
+function outletToBudgetKey(outlet){
+  if(outlet==="TIGADARI"||outlet==="PIDARI") return "PLS";
+  return outlet; // selain itu kode budget == nama outlet
+}
+function budgetFor(budgetKey,month){
+  const b=STATE.data.Budget_Master||[];
+  const row=b.find(x=>x.Unit===budgetKey && ym(x.Bulan)===month);
+  return row? Number(row.Budget)||0 : null;
+}
+
+// MTD aktual per outlet (bulan berjalan, s/d lastActualDate)
+function mtdByOutlet(){
+  const rev=STATE.data.Revenue_Master||[]; const m=STATE.currentMonth; const out={};
+  rev.forEach(r=>{ if(ym(r.Tanggal)===m){
+    const o=r.Outlet; out[o]=(out[o]||0)+(Number(r.Total_Revenue)||0);
+  }});
   return out;
 }
-
-function fmtIDR(n) {
-  if (!n && n !== 0) return '—';
-  return 'Rp ' + Math.round(n).toLocaleString('id-ID');
+// Forecast sisa bulan per outlet: snapshot terbaru per Target_Date, hanya Target_Date>lastActual & bulan ini
+function forecastRemainByOutlet(){
+  const fc=STATE.data.Forecast_Output||[]; const m=STATE.currentMonth; const last=STATE.lastActualDate;
+  // collapse: per (Outlet,Target_Date) ambil Snapshot_Date terbesar
+  const best={};
+  fc.forEach(r=>{
+    const td=dstr(r.Target_Date); if(td.slice(0,7)!==m) return; if(td<=last) return;
+    const key=r.Outlet+"|"+td; const sd=dstr(r.Snapshot_Date);
+    if(!best[key]||sd>best[key]._sd){ best[key]={...r,_sd:sd,_td:td}; }
+  });
+  const out={};
+  Object.values(best).forEach(r=>{ out[r.Outlet]=(out[r.Outlet]||0)+(Number(r.Total)||0); });
+  return out;
+}
+function forecastDailyForOutlet(outlet){ // list {date,total,fbReg,event,flag} sisa bulan
+  const fc=STATE.data.Forecast_Output||[]; const m=STATE.currentMonth; const last=STATE.lastActualDate;
+  const best={};
+  fc.forEach(r=>{ if(r.Outlet!==outlet) return;
+    const td=dstr(r.Target_Date); if(td.slice(0,7)!==m||td<=last) return;
+    const sd=dstr(r.Snapshot_Date); if(!best[td]||sd>best[td]._sd) best[td]={...r,_sd:sd};
+  });
+  return Object.keys(best).sort().map(td=>({date:td,total:Number(best[td].Total)||0,
+    fbReg:Number(best[td].FB_Reg)||0,event:Number(best[td].Event)||0,flag:best[td].Flag}));
+}
+// Flag representatif per outlet = flag forecast Target_Date paling awal di sisa bulan
+function flagForOutlet(outlet){
+  const list=forecastDailyForOutlet(fcKey(outlet));
+  return list.length? list[0].flag : null;
 }
 
-function showToast(msg) {
-  const t = document.getElementById('toast');
-  t.textContent = msg;
-  t.classList.add('show');
-  setTimeout(() => t.classList.remove('show'), 3000);
+// Event mendatang: ambil HANYA snapshot terbaru per Source_Outlet (tanpa Event_Key/nama).
+// Snapshot terakhir = kondisi pipeline terkini; event yg sudah batal otomatis hilang.
+function upcomingEvents(){
+  const ev=STATE.data.Event_Pipeline||[]; const m=STATE.currentMonth; const last=STATE.lastActualDate;
+  // tentukan snapshot terbaru tiap outlet (dari seluruh baris outlet itu, bukan cuma yg upcoming)
+  const latestSD={};
+  ev.forEach(r=>{ const o=String(r.Source_Outlet||r.Unit||"").trim(); const sd=dstr(r.Snapshot_Date);
+    if(!latestSD[o]||sd>latestSD[o]) latestSD[o]=sd; });
+  const out=[];
+  ev.forEach(r=>{
+    const o=String(r.Source_Outlet||r.Unit||"").trim(); const sd=dstr(r.Snapshot_Date);
+    if(sd!==latestSD[o]) return;                       // buang snapshot lama
+    const te=dstr(r.Tanggal_Event); if(te.slice(0,7)!==m||te<=last) return;
+    out.push({...r,_te:te,_sd:sd});
+  });
+  return out.sort((a,b)=>a._te.localeCompare(b._te));
+}
+// status -> DEF/TENT (pakai Status sbg sumber; flag konflik dgn Kategori)
+function statusClass(status){
+  const s=String(status||"").toLowerCase();
+  if(s==="confirmed"||s==="definite") return "DEF";
+  return "TENT";
 }
 
-function switchTab(tab, force=false) {
-  if (currentTab === tab && !force) return;
-  currentTab = tab;
-  document.getElementById('tab-city').classList.toggle('active', tab==='city');
-  document.getElementById('tab-owner').classList.toggle('active', tab==='owner');
-  document.getElementById('tab-summary').classList.toggle('active', tab==='summary');
-  document.getElementById('tab-turnover').classList.toggle('active', tab==='turnover');
-
-  const isSpecial = tab === 'summary' || tab === 'turnover';
-  document.getElementById('summary-panel').style.display   = tab==='summary'   ? 'block' : 'none';
-  document.getElementById('turnover-panel').style.display  = tab==='turnover'  ? 'block' : 'none';
-  document.getElementById('stats-grid').style.display      = isSpecial ? 'none' : '';
-  document.getElementById('filter-bar-wrap').style.display = isSpecial ? 'none' : '';
-  document.getElementById('results-info').style.display    = isSpecial ? 'none' : '';
-  document.querySelector('.table-wrap').style.display      = isSpecial ? 'none' : '';
-
-  if (tab === 'summary')  { renderSummary();  return; }
-  if (tab === 'turnover') { renderTurnover(); return; }
-  sortField = 'no'; sortDir = 1;
-  populateFilterOptions();
-  clearFilters();
+/* ===== Section C rows: outlet yg digabung tampilannya =====
+   PLS: TIGADARI+PIDARI berbagi 1 kode budget (PLS) -> budget jgn dijumlah dobel.
+   PATIO: PATIO+PATB masing2 punya kode budget sendiri -> budget dijumlah biasa.
+   Pola umum: per grup, jumlah revenue semua anggota; jumlah budget per KODE BUDGET
+   UNIK saja (set, bukan per-outlet) supaya kode yg dipakai bersama tak dobel. */
+const MERGE_GROUPS = { "PLS":["TIGADARI","PIDARI"], "PATIO":["PATIO","PATB"], "PLMT":["PLMT","RHJ"] };
+// Forecast_Output tidak punya baris TIGADARI/PIDARI terpisah - sumbernya cuma "PLS" (sudah pre-agregat).
+const FC_OUTLET_ALIAS = { "TIGADARI":"PLS", "PIDARI":"PLS" };
+function fcKey(outlet){ return FC_OUTLET_ALIAS[outlet] || outlet; }
+function memberOfGroup(outlet){
+  for(const g in MERGE_GROUPS) if(MERGE_GROUPS[g].includes(outlet)) return g;
+  return null;
 }
-
-function resetApp() {
-  if (!confirm('Kembali ke halaman awal dan ganti sumber data?')) return;
-  clearStorage();
-  localStorage.removeItem('ar_script_url');
-  allData = { city: [], owner: [] };
-  document.getElementById('upload-section').style.display = APPS_SCRIPT_URL ? 'none' : 'block';
-  document.getElementById('app-content').style.display = 'none';
-  document.getElementById('file-input').value = '';
-  document.getElementById('btn-refresh').style.display = 'none';
-  if (!APPS_SCRIPT_URL) switchMode('drive');
-  else fetchFromDrive(APPS_SCRIPT_URL);
+function displayName(key){ return GROUP_DISPLAY[key] || key; }
+// grup punya budget terpisah (tiap anggota kode sendiri) -> budget bisa di-breakdown
+function hasSplitBudget(groupKey){
+  const m=MERGE_GROUPS[groupKey]||[];
+  const keys=new Set(m.map(outletToBudgetKey));
+  return keys.size===m.length;
 }
+function computeSectionC(){
+  const dim=STATE.data.DIM_UNIT||[];
+  const mtd=mtdByOutlet(), fcr=forecastRemainByOutlet();
+  const act=activeOutlets();
+  const rows=[]; const groupAcc={}; const groupShown={};
 
-// ─── GOOGLE DRIVE ─────────────────────────────────────────────────────────────
-let scriptUrl = '';
-
-function switchMode(mode) {
-  document.getElementById('panel-drive').style.display = mode === 'drive' ? 'block' : 'none';
-  document.getElementById('panel-local').style.display = mode === 'local' ? 'block' : 'none';
-  document.getElementById('mode-btn-drive').classList.toggle('active', mode === 'drive');
-  document.getElementById('mode-btn-local').classList.toggle('active', mode === 'local');
-}
-
-function setDriveStatus(msg, type) {
-  const el = document.getElementById('drive-status');
-  if (!msg) { el.style.display = 'none'; return; }
-  el.style.display = 'block';
-  el.style.color = type === 'error' ? 'var(--danger)' : type === 'ok' ? 'var(--accent)' : 'var(--text2)';
-  el.textContent = msg;
-}
-
-async function connectDrive() {
-  const url = document.getElementById('script-url-input').value.trim();
-  if (!url || !url.includes('script.google.com')) {
-    setDriveStatus('URL tidak valid. Pastikan copy dari halaman Deploy Apps Script.', 'error');
-    return;
-  }
-  scriptUrl = url;
-  localStorage.setItem('ar_script_url', url);
-  setDriveStatus('Menghubungkan ke Google Drive...', 'info');
-  await fetchFromDrive(url);
-}
-
-async function refreshDrive() {
-  if (!scriptUrl) return;
-  showLoading();
-  showToast('Mengambil data terbaru dari Drive...');
-  await fetchFromDrive(scriptUrl);
-}
-
-async function fetchFromDrive(url) {
-  showLoading();
-  try {
-    const res = await fetch(url);
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const json = await res.json();
-    if (json.error) throw new Error(json.error);
-    if (!json.fileBase64) throw new Error('Response tidak valid dari Apps Script');
-
-    // Decode base64 → parse Excel dengan SheetJS (sama seperti upload lokal)
-    const binary = atob(json.fileBase64);
-    const bytes  = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-    const wb = XLSX.read(bytes.buffer, { type: 'array', cellDates: false });
-
-    parseWorkbook(wb, json.filename || 'Aging AR');
-
-    // Override file-bar info
-    const updatedAt = json.updatedAt
-      ? new Date(json.updatedAt).toLocaleDateString('id-ID',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})
-      : '—';
-    document.getElementById('file-bar-icon').textContent = '☁';
-    document.getElementById('file-bar-info').textContent =
-      `— ${allData.city.length} City Ledger, ${allData.owner.length} Owner Ledger  ·  Update: ${updatedAt}`;
-    document.getElementById('btn-refresh').style.display = 'inline-block';
-    setDriveStatus('', '');
-    hideLoading();
-    return true;
-  } catch(e) {
-    hideLoading();
-    const msg = e.message.includes('Failed to fetch')
-      ? 'Tidak bisa terhubung ke Google Drive. Pastikan Apps Script sudah di-deploy dengan akses "Anyone".'
-      : 'Gagal memuat data: ' + e.message;
-
-    // Coba tampilkan dari cache dulu
-    if (loadFromStorage()) {
-      document.getElementById('upload-section').style.display = 'none';
-      document.getElementById('app-content').style.display = 'block';
-      document.getElementById('file-bar-info').textContent += '  ⚠️ (cache — Drive tidak terhubung)';
-      switchTab('city', true);
-      showToast('Drive gagal — menampilkan data cache');
-    } else {
-      // Tidak ada cache — tampilkan error tapi JANGAN tampilkan halaman setup
-      document.getElementById('upload-section').style.display = 'none';
-      document.getElementById('app-content').style.display = 'block';
-      document.getElementById('file-bar-icon').textContent = '⚠️';
-      document.getElementById('file-bar-name').textContent = 'Gagal terhubung ke Google Drive';
-      document.getElementById('file-bar-info').textContent = msg;
-      document.getElementById('stats-grid').innerHTML = `
-        <div style="grid-column:1/-1;background:var(--danger-bg);border:1px solid #f7c1c1;border-radius:12px;padding:20px 24px;">
-          <div style="font-size:14px;font-weight:600;color:var(--danger);margin-bottom:8px;">⚠️ Gagal terhubung ke Google Drive</div>
-          <div style="font-size:13px;color:var(--text2);margin-bottom:12px;">${msg}</div>
-          <div style="font-size:12px;color:var(--text3);">Kemungkinan penyebab:<br>
-            · Apps Script belum di-deploy atau URL salah<br>
-            · Akses "Who has access" belum di-set ke "Anyone"<br>
-            · Perlu authorize ulang di Apps Script
-          </div>
-          <button onclick="fetchFromDrive(scriptUrl)" style="margin-top:14px;font-family:inherit;font-size:13px;font-weight:500;padding:8px 16px;background:var(--accent);color:white;border:none;border-radius:8px;cursor:pointer;">↻ Coba Lagi</button>
-        </div>`;
-      document.getElementById('table-body').innerHTML = '';
+  dim.forEach(d=>{
+    const o=d.Outlet;
+    if(!act.includes(o)) return;
+    const g=memberOfGroup(o);
+    if(g){
+      if(!groupAcc[g]) groupAcc[g]={mtd:0,fcr:0,budgetKeys:new Set(),fcSeen:new Set(),flag:null,type:d.Unit_Type,cluster:null,unit:null};
+      groupAcc[g].mtd+=mtd[o]||0;
+      { const fk=fcKey(o); if(!groupAcc[g].fcSeen.has(fk)){ groupAcc[g].fcSeen.add(fk); groupAcc[g].fcr+=fcr[fk]||0; } }
+      groupAcc[g].budgetKeys.add(outletToBudgetKey(o));
+      if(!groupAcc[g].flag) groupAcc[g].flag=flagForOutlet(o);
+      if(groupAcc[g].cluster==null) groupAcc[g].cluster=d.Grup;
+      else if(groupAcc[g].cluster!==d.Grup) groupAcc[g].cluster="Multi cluster";
+      if(groupAcc[g].unit==null) groupAcc[g].unit=d.Nama_Display;
+      else if(d.Nama_Display && !groupAcc[g].unit.includes(d.Nama_Display)) groupAcc[g].unit += " · "+d.Nama_Display;
+      if(!groupShown[g]){ groupShown[g]=true; rows.push({_group:g,outlet:g}); }
+      return;
     }
-    return false;
-  }
+    const mt=mtd[o]||0, fr=fcr[o]||0;
+    const bk=outletToBudgetKey(o), bud=budgetFor(bk,STATE.currentMonth);
+    rows.push({outlet:o,unit:d.Nama_Display,type:d.Unit_Type,cluster:d.Grup,mtd:mt,budget:bud,
+      proj:mt+fr,flag:flagForOutlet(o)});
+  });
+  rows.forEach(r=>{ if(r._group){
+    const acc=groupAcc[r._group];
+    let bud=0; acc.budgetKeys.forEach(k=>{ bud += budgetFor(k,STATE.currentMonth)||0; });
+    r.mtd=acc.mtd; r.budget=bud; r.proj=acc.mtd+acc.fcr; r.flag=acc.flag; r.cluster=acc.cluster; r.unit=acc.unit;
+  }});
+  STATE.rowsC=rows;
 }
 
-// Auto-load saat halaman dibuka
-window.addEventListener('load', () => {
-  // Prioritas 1: URL hardcoded — langsung fetch, sembunyikan halaman setup
-  if (APPS_SCRIPT_URL && APPS_SCRIPT_URL.includes('script.google.com')) {
-    scriptUrl = APPS_SCRIPT_URL;
-    document.getElementById('upload-section').style.display = 'none';
-    fetchFromDrive(APPS_SCRIPT_URL);
-    return;
-  }
-  // Prioritas 2: URL tersimpan di localStorage device ini
-  const savedUrl = localStorage.getItem('ar_script_url');
-  if (savedUrl) {
-    scriptUrl = savedUrl;
-    document.getElementById('upload-section').style.display = 'none';
-    fetchFromDrive(savedUrl);
-    return;
-  }
-  // Prioritas 3: Cache lokal (offline fallback)
-  if (loadFromStorage()) {
-    switchTab('city', true);
-    return;
-  }
-  // Tidak ada URL hardcoded dan tidak ada cache — tampilkan halaman setup
-  if (!APPS_SCRIPT_URL) {
-    document.getElementById('upload-section').style.display = 'block';
-  } else {
-    // URL ada tapi fetch belum dipanggil (harusnya tidak sampai sini)
-    fetchFromDrive(APPS_SCRIPT_URL);
-  }
-});
-// ─── SUMMARY ──────────────────────────────────────────────────────────────────
-function renderSummary() {
-  const city  = allData.city  || [];
-  const owner = allData.owner || [];
-  const today = new Date();
+/* =========================================================
+   RENDER
+   ========================================================= */
+function setKpi(id,val){ const el=$(id); el.textContent=fmt(val); el.dataset.raw=Math.round(val||0); el.classList.add("num"); }
+function renderKPI(){
+  const rows=STATE.rowsC;
+  const mtd=rows.reduce((s,r)=>s+(r.mtd||0),0);
+  const proj=rows.reduce((s,r)=>s+(r.proj||0),0);
+  const bud=rows.reduce((s,r)=>s+(r.budget||0),0);
+  setKpi("kpiMTD",mtd); setKpi("kpiProj",proj); setKpi("kpiBudget",bud);
+  const ratio = bud>0? proj/bud : null;
+  $("kpiAch").textContent= ratio!=null? pct(ratio):"—";
+  const band=achBand(ratio);
+  $("kpiAch").style.color = band? band.text : "";
+}
 
-  // Build per-unit aggregation from both sheets
-  const unitMap = {};
-  const addToMap = (rows) => {
-    rows.forEach(r => {
-      if (!r.unit || !r.balance) return;
-      if (!unitMap[r.unit]) unitMap[r.unit] = { total:0, d30:0, d60:0, d90:0, d90p:0 };
-      const u = unitMap[r.unit];
-      u.total += r.balance;
-      const age = r.aging || 0;
-      if      (age <= 30) u.d30  += r.balance;
-      else if (age <= 60) u.d60  += r.balance;
-      else if (age <= 90) u.d90  += r.balance;
-      else                u.d90p += r.balance;
-    });
+function sortRowsC(rows){
+  const s=STATE.sortC; if(!s) return rows;
+  const val=(r)=>{
+    if(s.key==="outlet") return (r._group?displayName(r.outlet):r.outlet).toLowerCase();
+    if(s.key==="ach") return (r.budget>0)? r.proj/r.budget : -Infinity;
+    return r[s.key]==null? -Infinity : r[s.key];
   };
-  addToMap(city);
-  addToMap(owner);
-
-  // Sort by total desc, filter out zero rows
-  const units = Object.entries(unitMap)
-    .filter(([,v]) => v.total > 0)
-    .sort((a,b) => b[1].total - a[1].total);
-
-  const grandTotal = { total:0, d30:0, d60:0, d90:0, d90p:0 };
-  units.forEach(([,v]) => {
-    grandTotal.total += v.total;
-    grandTotal.d30   += v.d30;
-    grandTotal.d60   += v.d60;
-    grandTotal.d90   += v.d90;
-    grandTotal.d90p  += v.d90p;
+  return [...rows].sort((a,b)=>{
+    const va=val(a), vb=val(b);
+    return va<vb? -s.dir : va>vb? s.dir : 0;
   });
-
-  const pct = (v, t) => t > 0 ? Math.round(v/t*100) : 0;
-
-  // Build table rows
-  const rowsHtml = units.map(([unit, v]) => {
-    const barHtml = `
-      <div class="summary-bar-wrap">
-        ${v.d30  > 0 ? `<div class="summary-bar-seg" style="flex:${v.d30};background:#3B6D11"></div>`  : ''}
-        ${v.d60  > 0 ? `<div class="summary-bar-seg" style="flex:${v.d60};background:#185FA5"></div>`  : ''}
-        ${v.d90  > 0 ? `<div class="summary-bar-seg" style="flex:${v.d90};background:#854F0B"></div>`  : ''}
-        ${v.d90p > 0 ? `<div class="summary-bar-seg" style="flex:${v.d90p};background:#9B2335"></div>` : ''}
-      </div>`;
-    return `<tr>
-      <td><span class="badge b-blue">${unit}</span>${barHtml}</td>
-      <td style="font-weight:500">${fmtIDR(v.total)}</td>
-      <td style="color:#3B6D11">${v.d30  > 0 ? fmtIDR(v.d30)  : '<span style="color:var(--text3)">—</span>'}</td>
-      <td style="color:#185FA5">${v.d60  > 0 ? fmtIDR(v.d60)  : '<span style="color:var(--text3)">—</span>'}</td>
-      <td style="color:#854F0B">${v.d90  > 0 ? fmtIDR(v.d90)  : '<span style="color:var(--text3)">—</span>'}</td>
-      <td style="color:#9B2335">${v.d90p > 0 ? fmtIDR(v.d90p) : '<span style="color:var(--text3)">—</span>'}</td>
-    </tr>`;
-  }).join('');
-
-  // Grand total cards
-  const cardsHtml = `
-    <div class="stats-grid" style="margin-bottom:20px;">
-      <div class="stat-card">
-        <div class="stat-label">Grand Total Piutang</div>
-        <div class="stat-value accent">${fmtIDR(grandTotal.total)}</div>
-        <div class="stat-sub">${city.length + owner.length} invoice · ${units.length} unit</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-label" style="color:#3B6D11">● &lt;30 Hari</div>
-        <div class="stat-value" style="color:#3B6D11">${fmtIDR(grandTotal.d30)}</div>
-        <div class="stat-sub">${pct(grandTotal.d30, grandTotal.total)}% dari total</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-label" style="color:#185FA5">● 31–60 Hari</div>
-        <div class="stat-value" style="color:#185FA5">${fmtIDR(grandTotal.d60)}</div>
-        <div class="stat-sub">${pct(grandTotal.d60, grandTotal.total)}% dari total</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-label" style="color:#9B2335">● &gt;90 Hari</div>
-        <div class="stat-value danger">${fmtIDR(grandTotal.d90p)}</div>
-        <div class="stat-sub">${pct(grandTotal.d90p, grandTotal.total)}% dari total</div>
-      </div>
-    </div>`;
-
-  document.getElementById('summary-content').innerHTML = `
-    ${cardsHtml}
-    <div class="summary-section">
-      <div class="summary-section-title">Grand Total Aging per Unit</div>
-      <div class="summary-table-wrap">
-        <table class="summary-table">
-          <thead>
-            <tr>
-              <th style="width:140px">Unit</th>
-              <th>Total</th>
-              <th style="color:#3B6D11">&lt;30 Hari</th>
-              <th style="color:#185FA5">31–60 Hari</th>
-              <th style="color:#854F0B">61–90 Hari</th>
-              <th style="color:#9B2335">&gt;90 Hari</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${rowsHtml}
-            <tr class="row-total">
-              <td>Total</td>
-              <td>${fmtIDR(grandTotal.total)}</td>
-              <td style="color:#3B6D11">${fmtIDR(grandTotal.d30)}</td>
-              <td style="color:#185FA5">${fmtIDR(grandTotal.d60)}</td>
-              <td style="color:#854F0B">${fmtIDR(grandTotal.d90)}</td>
-              <td style="color:#9B2335">${fmtIDR(grandTotal.d90p)}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </div>`;
+}
+function renderTableC(){
+  const tb=$("tcBody"); tb.innerHTML="";
+  sortRowsC(STATE.rowsC).forEach(r=>{
+    const tr=document.createElement("tr");
+    const ratio = (r.budget>0)? (r.proj/r.budget) : null;
+    const ach = (ratio!=null)? pct(ratio) : "—";
+    const band = achBand(ratio);
+    const achCls = band? band.cls : "";
+    const isGrp = !!r._group, splitBud = isGrp && hasSplitBudget(r._group);
+    const budCell = (r.budget==null)? `<td class="col-budget">—</td>`
+      : splitBud
+        ? `<td class="clickable col-budget" data-act="budget" data-o="${r.outlet}">${money(r.budget)}</td>`
+        : `<td class="col-budget">${money(r.budget)}</td>`;
+    const projFlag = r.flag || "none";
+    const projTitle = r.flag ? flagLabelText(r.flag) : "Tanpa flag forecast";
+    const days=Number((STATE.lastActualDate||"").slice(8,10))||1;
+    const avgDay=r.mtd/days;
+    tr.innerHTML=
+      `<td><span class="outlet-name">${r._group?displayName(r.outlet):r.outlet}</span>`+
+        `<span class="outlet-sub">${r.unit||r.cluster||"—"}</span></td>`+
+      `<td class="clickable col-mtd" data-act="mtd" data-o="${r.outlet}">${money(r.mtd)}`+
+        `<span class="mtd-sub">${money(avgDay)}/hari</span></td>`+
+      `<td class="clickable" data-act="proj" data-o="${r.outlet}" title="${projTitle}">`+
+        `<span class="proj-pill proj-pill-${projFlag}">${money(r.proj)}</span></td>`+
+      budCell+
+      `<td><span class="ach-pill ${achCls}">${ach}</span></td>`;
+    tb.appendChild(tr);
+  });
+  tb.querySelectorAll("td.clickable").forEach(td=>{
+    td.onclick=()=>{
+      if(td.dataset.act==="budget") openBudgetPopup(td.dataset.o);
+      else openCellPopup(td.dataset.act,td.dataset.o);
+    };
+  });
+}
+function flagLabelText(f){
+  return {OK:"Tinggi",POOLED_WE:"Sedang",POOLED_ALL:"Rendah",
+    NO_BASELINE:"No baseline",EVENT_ONLY:"Event only",SKIP_SPECIAL:"Hari khusus"}[f]||f;
 }
 
-// ─── PASSWORD ────────────────────────────────────────────────────────────────
-// ⚠️ GANTI PASSWORD DI SINI
-const APP_PASSWORD = 'plataran2024';
+function renderTableD(){
+  const tb=$("tdBody"); tb.innerHTML="";
+  const ev=upcomingEvents();
+  const act=activeOutlets();
+  const actFc=new Set(act.map(fcKey));
+  const filtered=ev.filter(e=>actFc.has(e.Source_Outlet)||actFc.has(e.Unit));
+  if(!filtered.length){ tb.innerHTML='<tr><td colspan="6" class="muted">Tidak ada event mendatang bulan ini.</td></tr>'; return; }
+  filtered.forEach(e=>{
+    const cls=statusClass(e.Status);
+    const tr=document.createElement("tr");
+    tr.innerHTML=`<td>${e._te}</td><td>${e.Source_Outlet||e.Unit}</td>`+
+      `<td style="white-space:normal;text-align:left">${e.Nama_Event||"—"}</td>`+
+      `<td>${e.Pax||"—"}</td><td>${money(Number(e.Nilai_Event)||0)}</td>`+
+      `<td><span class="pill ${cls}" title="${e.Status}">${cls}</span></td>`;
+    tb.appendChild(tr);
+  });
+}
 
-function checkPassword() {
-  const input = document.getElementById('lock-input');
-  const val = input.value;
-  if (val === APP_PASSWORD) {
-    // Simpan session (hilang saat tab ditutup)
-    sessionStorage.setItem('ar_auth', '1');
-    document.getElementById('lock-screen').style.display = 'none';
-  } else {
-    input.classList.add('error');
-    document.getElementById('lock-error').textContent = 'Password salah, coba lagi';
-    input.value = '';
-    setTimeout(() => {
-      input.classList.remove('error');
-      document.getElementById('lock-error').textContent = '';
-    }, 1000);
+/* ===== Section A: timeline aktual + forecast (1 outlet kalau dipilih, else total) ===== */
+function dailySeries(){
+  const rev=STATE.data.Revenue_Master||[]; const m=STATE.currentMonth;
+  const act=activeOutlets();
+  // aktual per tanggal (jumlah outlet aktif)
+  const actual={};
+  rev.forEach(r=>{ if(ym(r.Tanggal)===m && act.includes(r.Outlet)){
+    const d=dstr(r.Tanggal); actual[d]=(actual[d]||0)+(Number(r.Total_Revenue)||0);
+  }});
+  // forecast per tanggal (jumlah outlet aktif), sisa bulan
+  const fmap={};
+  [...new Set(act.map(fcKey))].forEach(k=>forecastDailyForOutlet(k).forEach(x=>{ fmap[x.date]=(fmap[x.date]||0)+x.total; }));
+  const last=STATE.lastActualDate;
+  if(last && actual[last]!=null && fmap[last]==null) fmap[last]=actual[last];
+  // gabungkan semua tanggal terurut
+  const allDates=[...new Set([...Object.keys(actual),...Object.keys(fmap)])].sort();
+  return {dates:allDates,
+    actual:allDates.map(d=>actual[d]!=null?actual[d]:null),
+    forecast:allDates.map(d=>fmap[d]!=null?fmap[d]:null)};
+}
+function renderDailyChart(){
+  const s=dailySeries();
+  const dInfo=dayInfoMap();
+  const labels=s.dates.map(d=>{
+    const info=dInfo[d]; const dom=d.slice(8);
+    return info&&info.pendek? dom+" "+info.pendek : dom;
+  });
+  // warna titik: libur nasional > weekend > normal (mengikuti warna seri aktual/forecast, sekadar ring beda)
+  function ptColor(baseColor,date){
+    const info=dInfo[date];
+    if(info&&info.type==="LIBUR") return getCSS("--none");
+    if(info&&info.type==="WEEKEND") return getCSS("--we");
+    return baseColor;
   }
-}
-
-// Cek session — kalau sudah login di tab ini, skip password
-if (sessionStorage.getItem('ar_auth') === '1') {
-  document.getElementById('lock-screen').style.display = 'none';
-}
-
-// ─── ANALYTICS ────────────────────────────────────────────────────────────────
-function renderTurnover() {
-  const all = [...(allData.city||[])];  // Analytics khusus City Ledger
-  if (!all.length) { document.getElementById('turnover-content').innerHTML = '<p style="padding:20px;color:var(--text3)">Tidak ada data</p>'; return; }
-  const today = new Date();
-  const todayMs = today.getTime();
-
-  // ── 1. AVERAGE COLLECTION PERIOD ──────────────────────────────────────────
-  const withAge = all.filter(r => r.aging !== null);
-  const avgAge  = withAge.length ? Math.round(withAge.reduce((s,r)=>s+r.aging,0)/withAge.length) : 0;
-  const totalAR = all.reduce((s,r)=>s+r.balance,0);
-  // Weighted avg (by balance)
-  const weightedAvg = totalAR > 0
-    ? Math.round(all.reduce((s,r)=> s + (r.aging||0)*(r.balance||0), 0) / totalAR)
-    : 0;
-  const acpColor = weightedAvg <= 30 ? 'accent' : weightedAvg <= 60 ? '' : 'danger';
-
-  // ── 2. DUE DATE MONITORING ────────────────────────────────────────────────
-  // Parse due date from "Due Date" field — stored as string like "19-Oct-25 (Over 184 Days)"
-  // We already have invoiceDate; due = invoiceDate + 30 days (standard)
-  const dueSoon   = []; // due dalam 7 hari ke depan
-  const overdue   = []; // sudah lewat due date
-  all.forEach(r => {
-    if (!r.invoiceDate) return;
-    const dueDate = new Date(r.invoiceDate.getTime() + 30*24*60*60*1000);
-    const diffDays = Math.floor((dueDate - today) / 86400000);
-    if (diffDays < 0) overdue.push({...r, dueDate, overdueDays: Math.abs(diffDays)});
-    else if (diffDays <= 7) dueSoon.push({...r, dueDate, daysLeft: diffDays});
-  });
-  overdue.sort((a,b)=>b.overdueDays-a.overdueDays);
-  dueSoon.sort((a,b)=>a.daysLeft-b.daysLeft);
-
-  // ── 3. REPEAT OFFENDER (per company) ─────────────────────────────────────
-  const compMap = {};
-  all.forEach(r => {
-    const key = r.company.trim();
-    if (!compMap[key]) compMap[key] = { company:key, unit:r.unit, count:0, totalBalance:0, avgAge:0, ages:[] };
-    compMap[key].count++;
-    compMap[key].totalBalance += r.balance;
-    if (r.aging !== null) compMap[key].ages.push(r.aging);
-  });
-  const companies = Object.values(compMap).map(c => {
-    c.avgAge = c.ages.length ? Math.round(c.ages.reduce((a,b)=>a+b,0)/c.ages.length) : 0;
-    return c;
-  }).filter(c => c.count >= 1)
-    .sort((a,b) => b.avgAge - a.avgAge)
-    .slice(0, 10);
-
-  // ── 4. SALES FOLLOW UP ACTIVITY ──────────────────────────────────────────
-  const salesMap = {};
-  all.forEach(r => {
-    const s = (r.sales||'').trim() || '(Tidak ada)';
-    if (!salesMap[s]) salesMap[s] = { sales:s, invoices:0, totalBalance:0, withFU:0, staleFU:0, lastFUDates:[] };
-    const sm = salesMap[s];
-    sm.invoices++;
-    sm.totalBalance += r.balance;
-    if (r.lastFollowUpDate) {
-      sm.withFU++;
-      sm.lastFUDates.push(r.lastFollowUpDate);
-      const daysSinceFU = Math.floor((today - r.lastFollowUpDate)/86400000);
-      if (daysSinceFU > 14) sm.staleFU++;
-    } else {
-      sm.staleFU++;
+  const actualColor=getCSS("--actual"), forecastColor=getCSS("--forecast");
+  const inkColor=getCSS("--ink"), weColor=getCSS("--we"), liburColor=getCSS("--none");
+  function tickColor(idx){
+    const info=dInfo[s.dates[idx]];
+    if(info&&info.type==="LIBUR") return liburColor;
+    if(info&&info.type==="WEEKEND") return weColor;
+    return inkColor;
+  }
+  const ctx=$("chartDaily");
+  if(STATE.charts.daily) STATE.charts.daily.destroy();
+  STATE.charts.daily=new Chart(ctx,{
+    type:"line",
+    data:{labels:labels,
+      datasets:[
+        {label:"Aktual",data:s.actual,borderColor:actualColor,backgroundColor:actualColor,
+         tension:.25,spanGaps:false,pointRadius:4,
+         pointBackgroundColor:s.dates.map(d=>ptColor(actualColor,d)),
+         pointBorderColor:s.dates.map(d=>ptColor(actualColor,d))},
+        {label:"Forecast",data:s.forecast,borderColor:forecastColor,borderDash:[5,4],
+         backgroundColor:forecastColor,tension:.25,spanGaps:false,pointRadius:4,
+         pointBackgroundColor:s.dates.map(d=>ptColor(forecastColor,d)),
+         pointBorderColor:s.dates.map(d=>ptColor(forecastColor,d))}
+      ]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false},
+        tooltip:{callbacks:{
+          title:(items)=>{
+            const i=items[0].dataIndex; const d=s.dates[i]; const info=dInfo[d];
+            let t=d+(info&&info.hari? " ("+info.hari+")":"");
+            return t;
+          },
+          afterTitle:(items)=>{
+            const i=items[0].dataIndex; const info=dInfo[s.dates[i]];
+            return (info&&info.type==="LIBUR"&&info.keterangan)? "Libur: "+info.keterangan : "";
+          },
+          label:c=>c.dataset.label+": "+fmt(c.parsed.y)
+        }}},
+      scales:{
+        x:{ ticks:{ color:(ctx)=>tickColor(ctx.index) } },
+        y:{ ticks:{callback:v=>fmt(v)} }
+      },
+      onClick:(e,els)=>{ if(els.length){ const i=els[0].index; openDayPopup(s.dates[i]); } }
     }
   });
-  const salesRows = Object.values(salesMap)
-    .sort((a,b)=>b.totalBalance-a.totalBalance);
-
-  // ── BUILD HTML ────────────────────────────────────────────────────────────
-
-  // Section 1: ACP
-  const acpHtml = `
-    <div class="summary-section">
-      <div class="summary-section-title">Average Collection Period</div>
-      <div class="stats-grid" style="margin-bottom:0">
-        <div class="stat-card">
-          <div class="stat-label">Rata-rata Umur Piutang</div>
-          <div class="stat-value ${acpColor}">${weightedAvg} hari</div>
-          <div class="stat-sub">weighted by balance</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label">Rata-rata Sederhana</div>
-          <div class="stat-value">${avgAge} hari</div>
-          <div class="stat-sub">per invoice</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label">Invoice >90 Hari</div>
-          <div class="stat-value danger">${all.filter(r=>r.aging>90).length}</div>
-          <div class="stat-sub">${fmtIDR(all.filter(r=>r.aging>90).reduce((s,r)=>s+r.balance,0))}</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label">Invoice >60 Hari</div>
-          <div class="stat-value warning">${all.filter(r=>r.aging>60).length}</div>
-          <div class="stat-sub">${fmtIDR(all.filter(r=>r.aging>60).reduce((s,r)=>s+r.balance,0))}</div>
-        </div>
-      </div>
-    </div>`;
-
-  // Section 2: Due Date
-  const dueSoonRows = dueSoon.map(r=>`
-    <tr>
-      <td><span class="badge b-blue">${r.unit}</span></td>
-      <td style="font-weight:500">${r.company}</td>
-      <td>${r.noInv||'—'}</td>
-      <td>${fmtIDR(r.balance)}</td>
-      <td><span class="badge b-orange">${r.daysLeft === 0 ? 'Hari ini!' : r.daysLeft + ' hari lagi'}</span></td>
-    </tr>`).join('');
-  const overdueRows = overdue.slice(0,10).map(r=>`
-    <tr>
-      <td><span class="badge b-blue">${r.unit}</span></td>
-      <td style="font-weight:500">${r.company}</td>
-      <td>${r.noInv||'—'}</td>
-      <td>${fmtIDR(r.balance)}</td>
-      <td><span class="badge b-red">Lewat ${r.overdueDays} hari</span></td>
-    </tr>`).join('');
-
-  const dueDateHtml = `
-    <div class="summary-section">
-      <div class="summary-section-title">Due Date — Jatuh Tempo dalam 7 Hari (${dueSoon.length})</div>
-      <div class="summary-table-wrap" style="margin-bottom:16px">
-        <table class="summary-table">
-          <thead><tr><th>Unit</th><th>Perusahaan</th><th>No Invoice</th><th>Balance</th><th>Due</th></tr></thead>
-          <tbody>${dueSoon.length ? dueSoonRows : '<tr><td colspan="5" style="text-align:center;color:var(--text3);padding:20px">Tidak ada invoice jatuh tempo dalam 7 hari</td></tr>'}</tbody>
-        </table>
-      </div>
-      <div class="summary-section-title">Sudah Lewat Due Date (${overdue.length})</div>
-      <div class="summary-table-wrap">
-        <table class="summary-table">
-          <thead><tr><th>Unit</th><th>Perusahaan</th><th>No Invoice</th><th>Balance</th><th>Status</th></tr></thead>
-          <tbody>${overdue.length ? overdueRows : '<tr><td colspan="5" style="text-align:center;color:var(--text3);padding:20px">Tidak ada invoice lewat due date</td></tr>'}</tbody>
-        </table>
-      </div>
-      ${overdue.length > 10 ? `<div style="font-size:12px;color:var(--text3);margin-top:8px;padding-left:2px;">+${overdue.length-10} lainnya tidak ditampilkan</div>` : ''}
-    </div>`;
-
-  // Section 3: Repeat Offender
-  const repeatRows = companies.map(c=>`
-    <tr>
-      <td><span class="badge b-blue">${c.unit}</span></td>
-      <td style="font-weight:500">${c.company}</td>
-      <td style="text-align:center">${c.count}</td>
-      <td>${fmtIDR(c.totalBalance)}</td>
-      <td><span class="badge ${c.avgAge<=30?'b-green':c.avgAge<=60?'b-blue':c.avgAge<=90?'b-orange':'b-red'}">${c.avgAge} hari</span></td>
-    </tr>`).join('');
-
-  const repeatHtml = `
-    <div class="summary-section">
-      <div class="summary-section-title">Perusahaan dengan Piutang Terlama (Top 10)</div>
-      <div class="summary-table-wrap">
-        <table class="summary-table">
-          <thead><tr><th>Unit</th><th>Perusahaan</th><th style="text-align:center">Invoice</th><th>Total Balance</th><th>Avg Umur</th></tr></thead>
-          <tbody>${repeatRows}</tbody>
-        </table>
-      </div>
-    </div>`;
-
-  // Section 4: Sales Activity
-  const salesHtml = `
-    <div class="summary-section">
-      <div class="summary-section-title">Aktivitas Follow Up per Sales</div>
-      <div class="summary-table-wrap">
-        <table class="summary-table">
-          <thead>
-            <tr>
-              <th>Sales</th>
-              <th style="text-align:center">Invoice</th>
-              <th>Total Balance</th>
-              <th style="text-align:center">Sudah F/U</th>
-              <th style="text-align:center">Perlu F/U Ulang</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${salesRows.map(s=>`
-              <tr>
-                <td style="font-weight:500">${s.sales}</td>
-                <td style="text-align:center">${s.invoices}</td>
-                <td>${fmtIDR(s.totalBalance)}</td>
-                <td style="text-align:center">
-                  <span class="badge b-green">${s.withFU} / ${s.invoices}</span>
-                </td>
-                <td style="text-align:center">
-                  ${s.staleFU > 0
-                    ? `<span class="badge b-red">${s.staleFU}</span>`
-                    : `<span class="badge b-green">0</span>`}
-                </td>
-              </tr>`).join('')}
-          </tbody>
-        </table>
-      </div>
-    </div>`;
-
-  document.getElementById('turnover-content').innerHTML =
-    acpHtml + dueDateHtml + repeatRows.length ? repeatHtml + salesHtml : salesHtml;
-
-  // Re-set innerHTML properly
-  document.getElementById('turnover-content').innerHTML = acpHtml + dueDateHtml + repeatHtml + salesHtml;
 }
 
-// ─── SETTINGS ────────────────────────────────────────────────────────────────
-function openSettings() {
-  const current = scriptUrl || localStorage.getItem('ar_script_url') || APPS_SCRIPT_URL || '';
-  document.getElementById('settings-url-input').value = current;
-  document.getElementById('settings-overlay').style.display = 'flex';
+/* ===== Section B: small multiples — tren bulanan per outlet (merge-aware) ===== */
+function activeDisplayUnits(){
+  const seen=new Set(); const out=[];
+  activeOutlets().forEach(o=>{ const key=memberOfGroup(o)||o;
+    if(!seen.has(key)){ seen.add(key); out.push(key); } });
+  return out;
 }
-
-function closeSettings() {
-  document.getElementById('settings-overlay').style.display = 'none';
+function monthlySeriesForUnit(key,curYear){
+  const members=MERGE_GROUPS[key]||[key];
+  const rev=STATE.data.Revenue_Master||[], bud=STATE.data.Budget_Master||[];
+  const actByM={}, budByM={};
+  rev.forEach(r=>{ if(members.includes(r.Outlet)){ const m=ym(r.Tanggal);
+    if(m.slice(0,4)===curYear) actByM[m]=(actByM[m]||0)+(Number(r.Total_Revenue)||0); }});
+  const budKeys=[...new Set(members.map(outletToBudgetKey))];
+  bud.forEach(b=>{ if(budKeys.includes(b.Unit)){ const m=ym(b.Bulan);
+    if(m.slice(0,4)===curYear) budByM[m]=(budByM[m]||0)+(Number(b.Budget)||0); }});
+  return {actByM,budByM};
 }
+function dailySeriesForUnit(key){
+  const members=MERGE_GROUPS[key]||[key];
+  const rev=STATE.data.Revenue_Master||[]; const m=STATE.currentMonth;
+  const actual={};
+  rev.forEach(r=>{ if(members.includes(r.Outlet) && ym(r.Tanggal)===m){
+    const d=dstr(r.Tanggal); actual[d]=(actual[d]||0)+(Number(r.Total_Revenue)||0); }});
+  const fmap={};
+  [...new Set(members.map(fcKey))].forEach(k=>forecastDailyForOutlet(k).forEach(x=>{ fmap[x.date]=(fmap[x.date]||0)+x.total; }));
+  const dates=[...new Set([...Object.keys(actual),...Object.keys(fmap)])].sort();
+  return {dates,
+    actual:dates.map(d=>actual[d]!=null?actual[d]:null),
+    forecast:dates.map(d=>fmap[d]!=null?fmap[d]:null)};
+}
+function smLegend(){
+  const el=$("smLegend"); if(!el) return;
+  const a=getCSS("--actual"), b=getCSS("--budget"), f=getCSS("--forecast");
+  el.innerHTML = (STATE.smMode==="day")
+    ? `<span><i class="swatch" style="background:${a}"></i> Aktual</span>`+
+      `<span><i class="swatch dash"></i> Forecast</span>`+
+      `<span class="muted">Tiap kotak = satu outlet</span>`
+    : `<span><i class="swatch" style="background:${a}"></i> Aktual</span>`+
+      `<span><i class="swatch" style="background:${b}"></i> Budget</span>`+
+      `<span class="muted">Tiap kotak = satu outlet</span>`;
+}
+function renderSmallMultiples(){
+  const grid=$("smGrid"); if(!grid) return;
+  (STATE.charts.sm||[]).forEach(c=>{try{c.destroy();}catch(e){}});
+  STATE.charts.sm=[]; grid.innerHTML=""; smLegend();
+  const units=activeDisplayUnits();
+  if(!units.length){ grid.innerHTML='<div class="muted">Tidak ada unit untuk filter ini.</div>'; return; }
+  const actC=getCSS("--actual"), budC=getCSS("--budget"), fcC=getCSS("--forecast");
+  const rev=STATE.data.Revenue_Master||[];
+  const curYear=(STATE.currentMonth||"").slice(0,4);
+  const months=[...new Set(rev.map(r=>ym(r.Tanggal)))].filter(m=>m.slice(0,4)===curYear).sort();
 
-function saveSettings() {
-  const url = document.getElementById('settings-url-input').value.trim();
-  if (!url || !url.includes('script.google.com')) {
-    showToast('URL tidak valid');
-    return;
+  units.forEach(key=>{
+    const cell=document.createElement("div"); cell.className="sm-cell";
+    cell.innerHTML=`<h4 title="${displayName(key)}">${displayName(key)}</h4><div class="sm-cv"><canvas></canvas></div>`;
+    grid.appendChild(cell);
+    const cv=cell.querySelector("canvas");
+    let cfg;
+    if(STATE.smMode==="day"){
+      const s=dailySeriesForUnit(key);
+      cfg={type:"line",
+        data:{labels:s.dates.map(d=>d.slice(8)),datasets:[
+          {label:"Aktual",data:s.actual,borderColor:actC,backgroundColor:actC,tension:.25,spanGaps:false,pointRadius:0,borderWidth:2},
+          {label:"Forecast",data:s.forecast,borderColor:fcC,borderDash:[4,3],backgroundColor:fcC,tension:.25,spanGaps:false,pointRadius:0,borderWidth:1.5}
+        ]}};
+    } else {
+      const {actByM,budByM}=monthlySeriesForUnit(key,curYear);
+      cfg={type:"line",
+        data:{labels:months.map(m=>m.slice(5)),datasets:[
+          {label:"Aktual",data:months.map(m=>actByM[m]||0),borderColor:actC,backgroundColor:actC,tension:.25,pointRadius:2,borderWidth:2},
+          {label:"Budget",data:months.map(m=>budByM[m]||0),borderColor:budC,backgroundColor:budC,borderDash:[4,3],tension:.25,pointRadius:0,borderWidth:1.5}
+        ]}};
+    }
+    cfg.options={responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>c.dataset.label+": "+fmt(c.parsed.y)}}},
+      scales:{x:{ticks:{font:{size:9}}},y:{ticks:{font:{size:9},callback:v=>fmt(v)}}}};
+    STATE.charts.sm.push(new Chart(cv,cfg));
+  });
+}
+function getCSS(v){return getComputedStyle(document.documentElement).getPropertyValue(v).trim();}
+
+/* =========================================================
+   POPUP
+   ========================================================= */
+function openOverlay(title,sub){ $("puTitle").textContent=title; $("puSub").textContent=sub||"";
+  $("overlay").classList.remove("hidden"); }
+/* Salin isi popup sebagai TSV: tiap baris (.day-row/.kv yg punya .num) -> "label<TAB>angka_bersih". */
+function copyPopupTSV(){
+  const body=$("puBody"); const lines=[];
+  const rowsSel=body.querySelectorAll(".daytbl tbody tr, .day-row, .kv");
+  rowsSel.forEach(row=>{
+    const nums=[...row.querySelectorAll(".num[data-raw]")]; if(!nums.length) return;
+    let label="";
+    if(row.tagName==="TR"){ const td0=row.querySelector("td"); if(td0&&!td0.querySelector(".num")) label=td0.textContent.trim(); }
+    else { const first=row.querySelector(".d, span"); if(first&&!first.classList.contains("num")) label=first.textContent.trim(); }
+    lines.push((label?label+"\t":"")+nums.map(n=>n.dataset.raw).join("\t"));
+  });
+  if(!lines.length){ toast("Tak ada angka utk disalin"); return; }
+  const tsv=lines.join("\n"); const done=()=>toast(lines.length+" baris tersalin");
+  if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(tsv).then(done).catch(()=>fallbackCopy(tsv,done)); }
+  else fallbackCopy(tsv,done);
+}
+$("puCopy").onclick=copyPopupTSV;
+$("puClose").onclick=()=>$("overlay").classList.add("hidden");
+$("overlay").onclick=e=>{ if(e.target.id==="overlay") $("overlay").classList.add("hidden"); };
+
+// klik sel: act='mtd' -> rincian aktual harian; act='proj' -> rincian forecast harian
+function openCellPopup(act,outlet){
+  const body=$("puBody"); body.innerHTML="";
+  if(act==="mtd"){
+    openOverlay(displayName(outlet)+" — Aktual MTD","Rincian harian, "+STATE.currentMonth);
+    const rev=STATE.data.Revenue_Master||[]; const m=STATE.currentMonth;
+    const parts = MERGE_GROUPS[outlet]||[outlet];
+    const byDate={};
+    rev.forEach(r=>{ if(ym(r.Tanggal)===m && parts.includes(r.Outlet)){
+      const d=dstr(r.Tanggal); byDate[d]=(byDate[d]||0)+(Number(r.Total_Revenue)||0);
+    }});
+    const dates=Object.keys(byDate).sort();
+    if(!dates.length){ body.innerHTML='<div class="muted">Belum ada data.</div>'; return; }
+    dates.forEach(d=>{ body.insertAdjacentHTML("beforeend",
+      `<div class="day-row"><span class="d">${d}</span><span>${moneyFull(byDate[d])}</span></div>`); });
+    body.insertAdjacentHTML("beforeend",
+      `<div class="kv" style="margin-top:8px"><span>Total MTD</span><span class="v">${moneyFull(dates.reduce((s,d)=>s+byDate[d],0))}</span></div>`);
+  } else {
+    openOverlay(displayName(outlet)+" — Forecast sisa bulan","Forecast harian, "+STATE.currentMonth);
+    const parts = MERGE_GROUPS[outlet]||[outlet];
+    const merged={};
+    [...new Set(parts.map(fcKey))].forEach(o=>forecastDailyForOutlet(o).forEach(x=>{
+      if(!merged[x.date]) merged[x.date]={date:x.date,total:0,fbReg:0,event:0,flag:x.flag};
+      merged[x.date].total+=x.total; merged[x.date].fbReg+=x.fbReg; merged[x.date].event+=x.event;
+    }));
+    const list=Object.keys(merged).sort().map(d=>merged[d]);
+    if(!list.length){ body.innerHTML='<div class="muted">Tidak ada forecast sisa bulan.</div>'; return; }
+    list.forEach(x=>{
+      const evList = eventsForDate(parts,x.date);
+      let html=`<div class="ev"><div class="ev-top"><span class="ev-name">${x.date}</span>`+
+        `<span class="badge b-${x.flag} " style="font-size:10px">${flagLabelText(x.flag)}</span></div>`+
+        `<div class="kv"><span>Reguler (FB)</span><span class="v">${moneyFull(x.fbReg)}</span></div>`+
+        `<div class="kv"><span>Event</span><span class="v">${moneyFull(x.event)}</span></div>`;
+      evList.forEach(e=>{ const cls=statusClass(e.Status);
+        html+=`<div class="kv"><span>· ${e.Nama_Event} <span class="pill ${cls}" title="${e.Status}">${cls}</span></span>`+
+              `<span class="v">${moneyFull(Number(e.Nilai_Event)||0)}</span></div>`; });
+      html+=`<div class="kv"><span><b>Total Revenue</b></span><span class="v">${moneyFull(x.total)}</span></div></div>`;
+      body.insertAdjacentHTML("beforeend",html);
+    });
   }
-  scriptUrl = url;
-  localStorage.setItem('ar_script_url', url);
-  closeSettings();
-  showToast('URL disimpan, memuat data...');
-  fetchFromDrive(url);
+}
+function eventsForDate(outlets,date){
+  const outletsFc=new Set(outlets.map(fcKey));
+  return upcomingEvents().filter(e=> e._te===date &&
+    (outletsFc.has(e.Source_Outlet)||outletsFc.has(e.Unit)));
+}
+
+// klik sel Budget pada grup budget-terpisah -> breakdown per anggota (MTD / Forecast / Budget)
+function openBudgetPopup(groupKey){
+  const body=$("puBody"); body.innerHTML="";
+  openOverlay(displayName(groupKey)+" — Rincian per outlet","MTD · Forecast sisa · Budget, "+STATE.currentMonth);
+  const members=MERGE_GROUPS[groupKey]||[groupKey];
+  const mtd=mtdByOutlet(), fcr=forecastRemainByOutlet();
+  const fcSeen=new Set();
+  let tM=0,tF=0,tB=0;
+  let html='<table style="width:100%"><thead><tr>'+
+    '<th>Outlet</th><th>MTD</th><th>Forecast</th><th>Budget</th></tr></thead><tbody>';
+  members.forEach(o=>{
+    const fk=fcKey(o); const fr = fcSeen.has(fk)? 0 : (fcSeen.add(fk), fcr[fk]||0);
+    const mt=mtd[o]||0, bud=budgetFor(outletToBudgetKey(o),STATE.currentMonth);
+    tM+=mt; tF+=fr; tB+=(bud||0);
+    html+=`<tr><td>${o}</td><td class="right">${moneyFull(mt)}</td>`+
+      `<td class="right">${moneyFull(fr)}</td><td class="right">${bud==null?"—":moneyFull(bud)}</td></tr>`;
+  });
+  html+=`<tr style="font-weight:600"><td>Total</td><td class="right">${moneyFull(tM)}</td>`+
+    `<td class="right">${moneyFull(tF)}</td><td class="right">${moneyFull(tB)}</td></tr>`;
+  html+='</tbody></table>';
+  body.innerHTML=html;
+}
+
+// klik titik chart Section A -> popup hari itu (aktual=summary / forecast=detail)
+function openDayPopup(date){
+  const body=$("puBody"); body.innerHTML="";
+  const act=activeOutlets();
+  const isForecast = date>STATE.lastActualDate;
+  if(!isForecast){
+    openOverlay("Aktual "+date,"Ringkasan outlet aktif");
+    const rev=STATE.data.Revenue_Master||[];
+    let evt=0,tot=0;
+    rev.forEach(r=>{ if(dstr(r.Tanggal)===date && act.includes(r.Outlet)){
+      evt+=Number(r.Event)||0; tot+=Number(r.Total_Revenue)||0; }});
+    const reguler = tot - evt;
+    body.innerHTML=
+      `<div class="kv"><span>Reguler</span><span class="v">${moneyFull(reguler)}</span></div>`+
+      `<div class="kv"><span>Event</span><span class="v">${moneyFull(evt)}</span></div>`+
+      `<div class="kv"><span><b>Total Revenue</b></span><span class="v">${moneyFull(tot)}</span></div>`;
+  } else {
+    openOverlay("Forecast "+date,"Forecast + rincian event");
+    let fbReg=0,evt=0,tot=0;
+    [...new Set(act.map(fcKey))].forEach(o=>forecastDailyForOutlet(o).forEach(x=>{ if(x.date===date){
+      fbReg+=x.fbReg; evt+=x.event; tot+=x.total; }}));
+    let html=`<div class="kv"><span>Reguler (FB)</span><span class="v">${moneyFull(fbReg)}</span></div>`+
+      `<div class="kv"><span>Event (forecast)</span><span class="v">${moneyFull(evt)}</span></div>`+
+      `<div class="kv"><span><b>Total Forecast</b></span><span class="v">${moneyFull(tot)}</span></div>`;
+    const evs=upcomingEvents().filter(e=>e._te===date && ([...new Set(act.map(fcKey))].includes(e.Source_Outlet)||[...new Set(act.map(fcKey))].includes(e.Unit)));
+    if(evs.length){ html+='<div style="margin-top:10px;font-size:12px;color:var(--muted)">Rincian event:</div>';
+      evs.forEach(e=>{ const cls=statusClass(e.Status);
+        html+=`<div class="ev"><div class="ev-name">${e.Nama_Event}</div>`+
+          `<div class="ev-top"><span>${e.Source_Outlet||e.Unit} · ${e.Pax||"—"} pax</span>`+
+          `<span class="pill ${cls}" title="${e.Status}">${cls}</span></div>`+
+          `<div class="kv"><span>Nilai</span><span class="v">${moneyFull(Number(e.Nilai_Event)||0)}</span></div></div>`; });
+    }
+    body.innerHTML=html;
+  }
+}
+
+/* ===== Section B collapse ===== */
+$("toggleB").onclick=()=>{
+  const b=$("bodyB"); const hidden=b.classList.toggle("hidden");
+  $("toggleB").textContent=hidden?"Tampilkan":"Sembunyikan";
+};
+/* ===== Section B toggle Bulanan/Harian ===== */
+$("smToggle").onclick=(e)=>{
+  const btn=e.target.closest("button[data-mode]"); if(!btn) return;
+  STATE.smMode=btn.dataset.mode;
+  $("smToggle").querySelectorAll("button").forEach(b=>b.classList.toggle("active",b===btn));
+  renderSmallMultiples();
+};
+/* TAMBAHKAN setelah blok $("smToggle").onclick=...; */
+document.querySelectorAll('#tableC thead th[data-sort]').forEach(th=>{
+  th.onclick=()=>{
+    const k=th.dataset.sort;
+    STATE.sortC = (STATE.sortC && STATE.sortC.key===k) ? {key:k,dir:STATE.sortC.dir*-1} : {key:k,dir:1};
+    document.querySelectorAll('#tableC thead th[data-sort]').forEach(t=>t.classList.remove('sort-asc','sort-desc'));
+    th.classList.add(STATE.sortC.dir===1?'sort-asc':'sort-desc');
+    renderTableC();
+  };
+});
+
+/* ===== util ===== */
+function showErr(msg){ const a=$("errArea");
+  a.innerHTML = msg? `<div class="err-banner">${msg}</div>` : ""; }
+
+/* ===== SIDEBAR NAV / GROUP SWITCH (Langkah A) ===== */
+const GROUPS=["revenue","cost"];
+const GRP_LOADED={revenue:false,cost:false};
+function showGroup(name){
+  GROUPS.forEach(g=>{ $("grp-"+g).classList.toggle("active", g===name); });
+  document.querySelectorAll(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.grp===name));
+  $("topTitle").textContent = name==="cost" ? "COGS" : "Revenue";
+  closeSidebar();
+  if(name==="cost") ensureCostData();      // lazy-fetch DML (diisi di Langkah B)
+  if(name==="revenue") resizeRevenueCharts();
+}
+function resizeRevenueCharts(){ // Chart.js bisa gepeng kalau sempat ter-hidden -> paksa resize
+  try{ if(STATE.charts.daily) STATE.charts.daily.resize(); }catch(e){}
+  (STATE.charts.sm||[]).forEach(c=>{try{c.resize();}catch(e){}});
+}
+const LEAD_TIME_MIN=4; // rentang < ini -> warning bias lead-time belanja
+function cogsUnitsAll(){ return [...new Set((STATE.data.DML_Cost_Daily||[]).map(r=>String(r.Unit||"").trim()).filter(Boolean))]; }
+function dayList(from,to){ const out=[]; let d=new Date(from+"T00:00:00Z"),e=new Date(to+"T00:00:00Z");
+  while(d<=e){ out.push(d.toISOString().slice(0,10)); d.setUTCDate(d.getUTCDate()+1);} return out; }
+function rangeDays(from,to){ if(!from||!to)return 0; return Math.round((new Date(to)-new Date(from))/86400000)+1; }
+function lastFullMonth(){ const la=STATE.lastActualDate||""; if(!la)return null;
+  const d=new Date(la+"T00:00:00Z"); d.setUTCDate(1); d.setUTCDate(0); // hari terakhir bulan sebelumnya
+  const y=d.getUTCFullYear(),m=d.getUTCMonth()+1; return {from:`${y}-${String(m).padStart(2,"0")}-01`, to:d.toISOString().slice(0,10)}; }
+
+// revenue per unit: per hari actual bila ada, else forecast (snapshot terbaru). Jumlah atas [from,to].
+function revDaysForUnit(unit,from,to){
+  const rev=STATE.data.Revenue_Master||[], fc=STATE.data.Forecast_Output||[];
+  const act={}; let lastAct="";
+  rev.forEach(r=>{ if(String(r.Unit||"").trim()!==unit)return; const t=dstr(r.Tanggal); if(t<from||t>to)return;
+    (act[t]=act[t]||{food:0,bev:0,event:0}); act[t].food+=Number(r.Food)||0; act[t].bev+=Number(r.Beverage)||0; act[t].event+=Number(r.Event)||0;
+    if(t>lastAct)lastAct=t; });
+  const best={};
+  fc.forEach(r=>{ if(String(r.Unit||"").trim()!==unit)return; const td=dstr(r.Target_Date); if(td<from||td>to)return;
+    const k=(r.Outlet||"")+"|"+td, sd=dstr(r.Snapshot_Date); if(!best[k]||sd>best[k]._sd) best[k]={...r,_sd:sd}; });
+  const fcDay={}; Object.values(best).forEach(r=>{ const td=dstr(r.Target_Date);
+    (fcDay[td]=fcDay[td]||{food:0,bev:0,event:0}); fcDay[td].food+=Number(r.Food_Reg)||0; fcDay[td].bev+=Number(r.Bev_Reg)||0; fcDay[td].event+=Number(r.Event)||0; });
+  let food=0,bev=0,event=0,nAct=0,nFc=0; const days=[];
+  dayList(from,to).forEach(D=>{
+    let src=null,isFc;
+    if(lastAct && D<=lastAct){ src=act[D]||{food:0,bev:0,event:0}; isFc=false; nAct++; }   // batas per-unit: <=batas selalu actual (kosong=0)
+    else { src=fcDay[D]||null; isFc=true; if(src)nFc++; }                                    // >batas: forecast bila ada
+    if(!src) return;
+    food+=src.food; bev+=src.bev; event+=src.event;
+    days.push({date:D, rev:src.food+src.bev+src.event, src:isFc?"forecast":"actual"});
+  });
+  return {revFood:food+event, revBev:bev, revTot:food+bev+event, nAct, nFc, lastAct, days};
+}
+function addDays_(iso,n){ const d=new Date(iso+"T00:00:00Z"); d.setUTCDate(d.getUTCDate()+n); return d.toISOString().slice(0,10); }
+function cogsFwd(){ const n=parseInt($("cogsFwd")&&$("cogsFwd").value,10); return isFinite(n)&&n>0?Math.min(n,120):0; }
+function cogsRange(){ const from=$("cogsFrom").value||"0000"; let to=$("cogsTo").value||"9999";
+  const n=cogsFwd(); if(n>0 && to!=="9999") to=addDays_(to,n); return {from,to}; }
+function cogsSelectedUnits(){ const b=[...document.querySelectorAll("#cogsUnitBox input:checked")].map(x=>x.value); return b.length?b:cogsUnitsAll(); }
+function targetFor(unit){ if(STATE.cogsSlider!=null)return STATE.cogsSlider;
+  const d=(STATE.data.DIM_UNIT||[]).find(x=>String(x.Unit).trim()===unit); const t=d?Number(d.Target_Cost_Pct):NaN; return (isFinite(t)&&t>0)?t:0.20; }
+function costBand(p,target){ if(p==null)return"cp-none"; const r=p/target; if(r<=1)return"cp-green"; if(r<=1.15)return"cp-yellow"; if(r<=1.3)return"cp-orange"; return"cp-red"; }
+
+function cogsData(){
+  const cd=STATE.data.DML_Cost_Daily||[]; const {from,to}=cogsRange(); const sel=new Set(cogsSelectedUnits());
+  const U={}; let relAmt={RELIABLE:0,INDICATIVE:0,INCOMPLETE:0};
+  cd.forEach(r=>{ const u=String(r.Unit||"").trim(); if(!u||!sel.has(u))return; const t=dstr(r.Tanggal); if(t<from||t>to)return;
+    const b=String(r.Bucket||"").toUpperCase(); const amt=Number(r.Amount)||0; const rel=String(r.Reliability||"").toUpperCase();
+    if(!U[u])U[u]={unit:u,K:0,B:0,E:0,inc:0,ind:0};
+    if(b==="KITCHEN")U[u].K+=amt; else if(b==="BAR")U[u].B+=amt; else if(b==="EVENT")U[u].E+=amt;
+    if(rel==="INCOMPLETE")U[u].inc+=amt; else if(rel==="INDICATIVE")U[u].ind+=amt; relAmt[rel]=(relAmt[rel]||0)+amt; });
+  Object.values(U).forEach(u=>{ const rv=revDaysForUnit(u.unit,from,to);
+    u.cogsFood=u.K+u.E; u.cogsBev=u.B; u.tot=u.K+u.B+u.E;
+    u.revFood=rv.revFood; u.revBev=rv.revBev; u.revTot=rv.revTot; u.nAct=rv.nAct; u.nFc=rv.nFc;
+    u.pct=u.revTot>0?u.tot/u.revTot:null; u.pctFood=u.revFood>0?u.cogsFood/u.revFood:null; u.pctBev=u.revBev>0?u.cogsBev/u.revBev:null;
+    u.relDot=u.inc>0?"INCOMPLETE":(u.ind>0?"INDICATIVE":"RELIABLE"); });
+  return {U,relAmt,from,to};
+}
+function renderCogs(){ renderCogsWarn(); renderCogsBanner(); renderCogsTotal(); renderCogsChart(); renderCogsTable(); }
+async function ensureCadence(){
+  if(STATE.data.DML_Cadence) return;
+  try{ const res=await getTabsBatch(["DML_Cadence"]);
+    STATE.data.DML_Cadence=(res.DML_Cadence&&res.DML_Cadence.ok)?rowsToObjs(res.DML_Cadence.headers,res.DML_Cadence.rows):[];
+  }catch(e){ STATE.data.DML_Cadence=[]; }
+}
+function renderCogsWarn(){ const {from,to}=cogsRange(); const days=rangeDays(from,to); const n=cogsFwd(); let msg="";
+  if(n>LEAD_TIME_MIN) msg="\u26a0 +"+n+" hari forecast melebihi lead-time belanja (~"+LEAD_TIME_MIN+" hari). Revenue hari-hari itu ditambahkan tanpa cost pasangannya \u2014 rasio bisa turun palsu.";
+  else if(days>0&&days<LEAD_TIME_MIN) msg="\u26a0 Periode terlalu pendek ("+days+" hari). Belanja hari ini sering untuk stok beberapa hari ke depan, jadi rasio bisa terlihat terlalu tinggi. Pilih minimal 1 minggu untuk angka yang wajar.";
+  $("cogsWarn").innerHTML = msg ? `<div class="cogs-banner warn">${msg}</div>` : ""; }
+function renderCogsBanner(){ const {relAmt}=cogsData(); const tot=(relAmt.RELIABLE||0)+(relAmt.INDICATIVE||0)+(relAmt.INCOMPLETE||0);
+  const ind=tot>0?Math.round((relAmt.INDICATIVE||0)/tot*100):0;
+  const tip="Sebagian nilai ("+ind+"%) masih estimasi dari catatan belanja (LOG), belum dicocokkan dengan order final. Angka bisa berubah setelah verifikasi.";
+  $("cogsBanner").innerHTML=`<div class="cogs-banner warn">COGS ini dari data belanja harian (DML) \u2014 belum termasuk pengambilan store & transfer antar unit. Sebagian nilai masih estimasi, belum dicek final. <span class="infodot" title="${tip}">\u24d8</span></div>`; }
+function renderCogsTotal(){ const {U}=cogsData(); const inclCK=$("cogsInclCK").checked;
+  let cogs=0,rev=0; Object.values(U).forEach(u=>{ if(u.unit==="CK"&&!inclCK)return; cogs+=u.tot; rev+=u.revTot; });
+  const ratio=rev>0?cogs/rev:null; const band=ratio==null?"cp-none":costBand(ratio, STATE.cogsSlider!=null?STATE.cogsSlider:0.20);
+  $("cogsTotal").innerHTML=`<div class="ct-card"><span class="ct-lab">Total COGS</span><b>${money(cogs)}</b></div>`+
+    `<div class="ct-card"><span class="ct-lab">Revenue (denominator)</span><b>${money(rev)}</b></div>`+
+    `<div class="ct-card"><span class="ct-lab">Rasio all-unit${inclCK?" (incl CK)":""}</span><span class="cogs-pill ${band}">${pct(ratio)}</span></div>`; }
+function renderCogsChart(){ const {U}=cogsData(); const rows=Object.values(U).sort((a,b)=>b.tot-a.tot); const ctx=$("cogsChart"); if(!ctx)return;
+  if(STATE.charts.cogs)STATE.charts.cogs.destroy();
+  STATE.charts.cogs=new Chart(ctx,{type:"bar",data:{labels:rows.map(r=>r.unit),datasets:[
+    {label:"Kitchen",data:rows.map(r=>r.K),backgroundColor:getCSS("--navy")},
+    {label:"Bar",data:rows.map(r=>r.B),backgroundColor:getCSS("--we")},
+    {label:"Event",data:rows.map(r=>r.E),backgroundColor:"#B0743A"}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:"bottom"},
+      tooltip:{callbacks:{label:c=>c.dataset.label+": "+fmt(c.parsed.y)}}},
+      scales:{x:{stacked:true},y:{stacked:true,ticks:{callback:v=>fmt(v)}}}}}); }
+function renderCogsTable(){ const {U}=cogsData(); let rows=Object.values(U);
+  const sk=STATE.cogsSort||{key:"tot",dir:-1};
+  rows.sort((a,b)=>{ if(sk.key==="unit")return sk.dir*String(a.unit).localeCompare(String(b.unit)); return sk.dir*(((a[sk.key])||0)-((b[sk.key])||0)); });
+  const tb=$("cogsBody"); tb.innerHTML="";
+  rows.forEach(u=>{ const isCK=(u.revTot<=0);
+    const pcell=u.pct==null?"\u2014":`<span class="cogs-pill ${costBand(u.pct,targetFor(u.unit))} pctcell" data-unit="${u.unit}">${pct(u.pct)}</span>`;
+    const tr=document.createElement("tr");
+    tr.innerHTML=`<td><span class="rel-dot rel-${u.relDot}"></span> ${u.unit}${isCK?' <span class="muted" style="font-size:11px">(no rev)</span>':''}</td>`+
+      `<td>${money(u.K)}</td><td>${money(u.B)}</td><td>${money(u.E)}</td><td>${money(u.tot)}</td><td>${money(u.revTot)}</td><td>${pcell}</td>`;
+    tb.appendChild(tr); });
+  if(!rows.length) tb.innerHTML='<tr><td colspan="7" class="muted">Tak ada data pada filter ini.</td></tr>'; }
+function showDayPopup(unit){
+  const {from,to}=cogsRange();
+  const cd=STATE.data.DML_Cost_Daily||[]; const cday={};
+  cd.forEach(r=>{ if(String(r.Unit||"").trim()!==unit)return; const t=dstr(r.Tanggal); if(t<from||t>to)return;
+    const b=String(r.Bucket||"").toUpperCase(); (cday[t]=cday[t]||{K:0,B:0,E:0}); const a=Number(r.Amount)||0;
+    if(b==="KITCHEN")cday[t].K+=a; else if(b==="BAR")cday[t].B+=a; else if(b==="EVENT")cday[t].E+=a; });
+  const rv=revDaysForUnit(unit,from,to); const revMap={}; rv.days.forEach(d=>revMap[d.date]={rev:d.rev,src:d.src});
+  const dates=[...new Set([...Object.keys(cday),...Object.keys(revMap)])].sort();
+  openOverlay("Rincian harian "+unit, from+" s/d "+to);
+  let rows=dates.map(t=>{ const c=cday[t]||{K:0,B:0,E:0}; const rm=revMap[t]||{rev:0,src:""};
+    const tag=rm.src?`<span class="daytag ${rm.src}">${rm.src}</span>`:"";
+    return `<tr><td>${t}</td><td class="rt">${moneyFull(c.K)}</td><td class="rt">${moneyFull(c.B)}</td>`+
+      `<td class="rt">${moneyFull(c.E)}</td><td class="rt">${moneyFull(rm.rev)}</td><td>${tag}</td></tr>`; }).join("");
+  if(!dates.length) rows='<tr><td colspan="6" class="muted">Tak ada data pada periode ini.</td></tr>';
+  $("puBody").innerHTML=`<table class="daytbl"><thead><tr><th>Tanggal</th><th class="rt">Kitchen</th><th class="rt">Bar</th>`+
+    `<th class="rt">Event</th><th class="rt">Revenue</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+document.addEventListener("click",e=>{ const el=e.target.closest(".pctcell"); if(el){ e.stopPropagation(); showDayPopup(el.dataset.unit); } });
+function initCogsFilters(){
+  const dim=STATE.data.DIM_UNIT||[]; const units=cogsUnitsAll(); const grpOf={}; dim.forEach(d=>{ grpOf[String(d.Unit).trim()]=d.Grup||""; });
+  const clusters=[...new Set(units.map(u=>grpOf[u]).filter(Boolean))].sort();
+  $("cogsCluster").innerHTML='<option value="">Semua</option>'+clusters.map(c=>`<option value="${c}">${c}</option>`).join("");
+  const box=$("cogsUnitBox");
+  const paint=(list)=>{ box.innerHTML=
+    '<div class="uctrl"><button type="button" data-sel="all">Pilih semua</button><button type="button" data-sel="none">Kosongkan</button></div>'
+    +list.map(u=>`<label class="uchk"><input type="checkbox" value="${u}" checked> ${u}</label>`).join(""); updUnitLabel(); };
+  paint(units);
+  function updUnitLabel(){ const all=box.querySelectorAll("input").length, ck=box.querySelectorAll("input:checked").length;
+    $("cogsUnitBtn").textContent="Unit: "+(ck===all?"semua":ck+"/"+all)+" \u25be"; }
+  $("cogsUnitBtn").onclick=(e)=>{ e.stopPropagation(); box.classList.toggle("open"); };
+  document.addEventListener("click",(e)=>{ if(!e.target.closest(".uddrop")) box.classList.remove("open"); });
+  $("cogsCluster").onchange=()=>{ const c=$("cogsCluster").value; paint(c?units.filter(u=>grpOf[u]===c):units); renderCogs(); };
+  box.onchange=()=>{ updUnitLabel(); renderCogs(); };
+  box.addEventListener("click",(e)=>{ const s=e.target.dataset.sel; if(!s)return;
+    box.querySelectorAll("input[type=checkbox]").forEach(i=>i.checked=(s==="all")); updUnitLabel(); renderCogs(); });
+  if(!$("cogsFrom").value){ $("cogsFrom").value=(STATE.currentMonth||"")+"-01"; $("cogsTo").value=STATE.lastActualDate||""; }
+  $("cogsFrom").onchange=renderCogs; $("cogsTo").onchange=renderCogs; $("cogsInclCK").onchange=renderCogs;
+  let _fwdT; $("cogsFwd").oninput=()=>{ clearTimeout(_fwdT); _fwdT=setTimeout(renderCogs,300); };
+  $("cogsTgt").oninput=()=>{ STATE.cogsSlider=Number($("cogsTgt").value)/100; $("cogsTgtVal").textContent=$("cogsTgt").value+"%"; renderCogsTotal(); renderCogsTable(); };
+  document.querySelectorAll("#cogsTable th[data-sort]").forEach(th=>th.onclick=()=>{ const k=th.dataset.sort; const cur=STATE.cogsSort||{key:"tot",dir:-1};
+    STATE.cogsSort={key:k,dir:cur.key===k?-cur.dir:-1}; renderCogsTable(); });
+  // ---- C-2 wiring ----
+  STATE.dmlChips={}; STATE.topMode="item";
+  $("dmlLoad").onclick=loadDMLDetail;
+  document.querySelectorAll("#grp-cost .chip[data-f]").forEach(ch=>ch.onclick=()=>{ const f=ch.dataset.f;
+    STATE.dmlChips[f]=!STATE.dmlChips[f]; ch.classList.toggle("active",STATE.dmlChips[f]); if(STATE.dml)renderDetail(); });
+$("dmlBucket").onchange=()=>{ if(STATE.dml)renderDetail(); };
+  $("dmlKategori").onchange=()=>{ if(STATE.dml)renderDetail(); };
+  $("dmlNhari").oninput=()=>{ if(STATE.dmlChips&&STATE.dmlChips.rutin&&STATE.dml)renderDetail(); };
+  $("dmlSearch").oninput=()=>{ if(STATE.dml)renderDetail(); };
+  document.querySelectorAll("#dmlTable th[data-sort]").forEach(th=>th.onclick=()=>{ const k=th.dataset.sort;
+    const cur=STATE.dmlSort; STATE.dmlSort={key:k,dir:(cur&&cur.key===k)?-cur.dir:1}; if(STATE.dml)renderDetail(); });
+  $("dmlCopy").onclick=copyDetailTSV;
+  ["topSupplier","topKat","topUnit","topDept"].forEach(id=>{ const el=$(id); if(el)el.onchange=()=>{ if(STATE.dml)renderTop(); }; });
+  if($("topN"))$("topN").oninput=()=>{ if(STATE.dml)renderTop(); };
+  ["dmlUnitLocal","dmlFromLocal","dmlToLocal"].forEach(id=>{ const el=$(id); if(el)el.onchange=()=>{ if(STATE.dml)renderDetail(); }; });
+  if($("overLoad"))$("overLoad").onclick=async()=>{ $("overBody").innerHTML='<span class="cogs-loading"><span class="spin"></span> Memuat…</span>'; await ensureCadence(); fillOverUnit(); renderOverdue(); };
+  if($("overUnit"))$("overUnit").onchange=()=>{ if(STATE.data.DML_Cadence)renderOverdue(); };
+}
+function fmtQty(v){ const n=Number(v); if(!isFinite(n))return String(v||""); return (Math.round(n*100)/100).toLocaleString("en-US"); }
+function dmlNhari(){ const n=parseInt($("dmlNhari")&&$("dmlNhari").value,10); return isFinite(n)&&n>0?n:3; }
+function fillLocalUnitDate(){
+  const rows=STATE.dml||[];
+  const units=[...new Set(rows.map(r=>String(r.Unit).trim()).filter(Boolean))].sort();
+  const opts='<option value="ALL">Semua unit</option>'+units.map(x=>`<option>${x}</option>`).join("");
+  [["dmlUnitLocal"],["topUnit"]].forEach(([id])=>{ const el=$(id); if(el){ const c=el.value; el.innerHTML=opts; if(c&&[...el.options].some(o=>o.value===c))el.value=c; } });
+  const dates=rows.map(r=>r.Tanggal).filter(Boolean).sort();
+  if(dates.length){ const f=$("dmlFromLocal"),t=$("dmlToLocal"); if(f)f.value=dates[0]; if(t)t.value=dates[dates.length-1]; }
+}
+function fillOverUnit(){ const sel=$("overUnit"); if(!sel)return; const c=sel.value;
+  const units=[...new Set((STATE.data.DML_Cadence||[]).map(r=>String(r.Unit).trim()).filter(Boolean))].sort();
+  sel.innerHTML='<option value="ALL">Semua unit</option>'+units.map(x=>`<option>${x}</option>`).join(""); if(c&&[...sel.options].some(o=>o.value===c))sel.value=c; }
+function fillTopFilters(){
+  const rows=STATE.dml||[];
+  const sups=[...new Set(rows.map(r=>String(r.Supplier||"").trim()).filter(Boolean))].sort();
+  const kats=[...new Set(rows.map(r=>String(r.Kategori||"").trim()).filter(Boolean))].sort();
+  const s=$("topSupplier"), k=$("topKat");
+  if(s){ const c=s.value; s.innerHTML='<option value="ALL">Semua supplier</option>'+sups.map(x=>`<option>${x}</option>`).join(""); if(c&&[...s.options].some(o=>o.value===c))s.value=c; }
+  if(k){ const c=k.value; k.innerHTML='<option value="ALL">Semua kategori</option>'+kats.map(x=>`<option>${x}</option>`).join(""); if(c&&[...k.options].some(o=>o.value===c))k.value=c; }
+}
+function fillDmlKategori(){ const sel=$("dmlKategori"); if(!sel)return; const cur=sel.value;
+  const kats=[...new Set((STATE.dml||[]).map(r=>String(r.Kategori||"").trim()).filter(Boolean))].sort();
+  sel.innerHTML='<option value="ALL">Semua kategori</option>'+kats.map(k=>`<option>${k}</option>`).join("");
+  if(cur&&[...sel.options].some(o=>o.value===cur)) sel.value=cur; }
+function cadKey(u,mid,item){ return String(u).trim()+"|"+((mid!==""&&mid!=null)?mid:item); }
+function cadenceMap(){ const m={}; (STATE.data.DML_Cadence||[]).forEach(r=>{ m[cadKey(r.Unit,r.Mapping_ID,r.Nama_Item)]=r; }); return m; }
+async function loadDMLDetail(){
+  const {from,to}=cogsRange(); const units=cogsSelectedUnits();
+  $("dmlLoading").classList.remove("hidden"); $("dmlHint").classList.add("hidden");
+  $("dmlTable").classList.add("hidden"); $("dmlControls").classList.add("hidden");
+  try{
+    const r=await api({action:"getDMLDetail",token:STATE.token,from:from,to:to,units:units});
+    if(!r.ok){ toast("Gagal: "+(r.error||"?")); return; }
+    STATE.dml=rowsToObjs(r.headers,r.rows);
+    STATE.dmlLoaded={from,to,units:units.slice()};
+    await ensureCadence();
+    fillDmlKategori(); fillTopFilters(); fillLocalUnitDate();
+    $("dmlControls").classList.remove("hidden"); $("dmlTable").classList.remove("hidden");
+    renderDetail(); renderTop();
+  }catch(e){ toast("Error: "+e.message); }
+  finally{ $("dmlLoading").classList.add("hidden"); }
+}
+function detailFiltered(){
+  const rows=STATE.dml||[]; const cad=cadenceMap(); const {from}=cogsRange();
+const act=STATE.dmlChips||{}; const bk=$("dmlBucket").value; const q=($("dmlSearch").value||"").toUpperCase();
+  const kat=$("dmlKategori")?$("dmlKategori").value:"ALL";
+  const uLoc=$("dmlUnitLocal")?$("dmlUnitLocal").value:"ALL";
+  const lf=$("dmlFromLocal")?$("dmlFromLocal").value:""; const lt=$("dmlToLocal")?$("dmlToLocal").value:"";
+  return rows.filter(r=>{
+    if(uLoc!=="ALL"&&String(r.Unit).trim()!==uLoc) return false;
+    if(lf&&r.Tanggal<lf) return false;
+    if(lt&&r.Tanggal>lt) return false;
+    if(bk!=="ALL"&&String(r.Bucket).toUpperCase()!==bk) return false;
+    if(kat!=="ALL"&&String(r.Kategori||"")!==kat) return false;
+    if(q&&String(r.Nama_Item||"").toUpperCase().indexOf(q)<0) return false;
+    const c=cad[cadKey(r.Unit,r.Mapping_ID,r.Nama_Item)];
+    if(act.spike && !(r.Spike===true||r.Spike==="true")) return false;
+    if(act.baru){ const fo=c?dstr(c.First_Order):""; if(!(fo&&fo>=from)) return false; }
+    if(act.rutin){ const im=c?Number(c.interval_median):NaN; if(!(isFinite(im)&&im<=dmlNhari())) return false; }
+    return true;
+  });
+}
+function renderDetail(){
+  let rows=detailFiltered();
+  const cad=cadenceMap(); const sk=STATE.dmlSort;
+  const loOf=r=>{const c=cad[cadKey(r.Unit,r.Mapping_ID,r.Nama_Item)];return c&&c.Last_Order?dstr(c.Last_Order):"";};
+  if(sk){ const val=r=>({tgl:r.Tanggal,unit:r.Unit,dept:r.Bucket,item:r.Nama_Item||"",kat:r.Kategori||"",qty:Number(r.Qty)||0,amount:Number(r.Amount)||0,last:loOf(r)}[sk.key]);
+    rows=rows.slice().sort((a,b)=>{const x=val(a),y=val(b);return (typeof x==="number"&&typeof y==="number")?sk.dir*(x-y):sk.dir*String(x).localeCompare(String(y));});
+  } else rows=rows.slice().sort((a,b)=>String(a.Tanggal+a.Unit+(a.Nama_Item||"")).localeCompare(String(b.Tanggal+b.Unit+(b.Nama_Item||""))));
+  const tb=$("dmlBody");
+  tb.innerHTML=rows.slice(0,600).map(r=>{
+    const raw=String(r.Flag_Raw||"");
+    const isSpk=(r.Spike===true||r.Spike==="true");
+    let sp = raw ? `<span class="muted" style="font-size:11px">${raw}</span>` : '\u2014';
+    if(isSpk) sp=`<span class="daytag" style="background:#F2D2D2;color:#8C2F2F">SPIKE</span> `+sp;
+    const amt=(r.Amount===""||r.Amount==null)?'\u2014':moneyFull(r.Amount);
+    const lo=loOf(r)||'\u2014';
+    return `<tr><td>${r.Tanggal}</td><td>${r.Unit}</td><td>${r.Bucket}</td><td>${r.Nama_Item||""}</td><td>${r.Kategori||""}</td>`+
+      `<td class="rt">${fmtQty(r.Qty)}</td><td class="rt">${amt}</td><td>${lo}</td><td style="white-space:normal;min-width:200px">${sp}</td></tr>`;
+  }).join("") || '<tr><td colspan="9" class="muted">Tak ada baris cocok filter.</td></tr>';
+  const totQty=rows.reduce((s,r)=>s+(Number(r.Qty)||0),0);
+  const totAmt=rows.reduce((s,r)=>s+(Number(r.Amount)||0),0);
+  $("dmlFoot").innerHTML=rows.length?`<tr><td colspan="5" class="rt"><b>TOTAL (${rows.length} baris${rows.length>600?', tampil 600':''})</b></td><td class="rt"><b>${fmtQty(totQty)}</b></td><td class="rt"><b>${moneyFull(totAmt)}</b></td><td colspan="2"></td></tr>`:"";
+  $("dmlCount").textContent=rows.length+" baris"+(rows.length>600?" (tampil 600)":"");
+}
+function renderTop(){
+  const all=STATE.dml||[];
+  const fSup=$("topSupplier")?$("topSupplier").value:"ALL";
+  const fKat=$("topKat")?$("topKat").value:"ALL";
+  const fUnit=$("topUnit")?$("topUnit").value:"ALL";
+  const fDept=$("topDept")?$("topDept").value:"ALL";
+  const topN=(()=>{const n=parseInt($("topN")&&$("topN").value,10);return isFinite(n)&&n>0?Math.min(n,100):10;})();
+  const rows=all.filter(r=>{
+    if(fUnit!=="ALL"&&String(r.Unit).trim()!==fUnit) return false;
+    if(fDept!=="ALL"&&String(r.Bucket).toUpperCase()!==fDept) return false;
+    if(fSup!=="ALL"&&String(r.Supplier||"").trim()!==fSup) return false;
+    if(fKat!=="ALL"&&String(r.Kategori||"")!==fKat) return false;
+    return true;
+  });
+  const items={};
+  rows.forEach(r=>{ const it=r.Nama_Item||"(tanpa nama)"; const sup=(String(r.Supplier||"").trim())||"(tanpa supplier)";
+    const qty=Number(r.Qty)||0, amt=Number(r.Amount)||0, hrg=Number(r.Harga)||0, t=dstr(r.Tanggal); const kat=String(r.Kategori||"");
+    const I=items[it]=items[it]||{name:it,qty:0,amt:0,kat:{},sup:{}}; I.qty+=qty; I.amt+=amt;
+    if(kat) I.kat[kat]=(I.kat[kat]||0)+amt;
+    const S=I.sup[sup]=I.sup[sup]||{name:sup,qty:0,amt:0,lastDate:"",lastPrice:null};
+    S.qty+=qty; S.amt+=amt; if(t>=S.lastDate){ S.lastDate=t; S.lastPrice=hrg; } });
+  const list=Object.values(items).sort((a,b)=>b.amt-a.amt).slice(0,topN);
+  const katOf=I=>{const e=Object.entries(I.kat).sort((a,b)=>b[1]-a[1])[0];return e?e[0]:"";};
+  $("topBody").innerHTML=(list.map((x,i)=>{
+    const sups=Object.values(x.sup).sort((a,b)=>b.amt-a.amt);
+    const prices=sups.map(s=>s.lastPrice).filter(p=>p!=null&&p>0);
+    const minP=prices.length?Math.min(...prices):null;
+    let out=`<tr><td><b>${i+1}</b></td><td><b>${x.name}</b></td><td>${katOf(x)}</td><td></td><td></td><td class="rt"><b>${fmtQty(x.qty)}</b></td><td class="rt"><b>${moneyFull(x.amt)}</b></td></tr>`;
+    out+=sups.map(s=>{ let rmk="";
+      if(minP!=null&&s.lastPrice!=null&&prices.length>1){
+        rmk=(s.lastPrice===minP)?'<span class="rmk min">termurah</span>'
+           :`<span class="rmk up">+${(((s.lastPrice-minP)/minP)*100).toFixed(0)}%</span>`; }
+      const hr=(s.lastPrice!=null)?moneyFull(s.lastPrice):'\u2014';
+      return `<tr class="subrow"><td></td><td></td><td></td><td class="sup">${s.name}</td><td class="rt">${hr}${rmk}</td><td class="rt">${fmtQty(s.qty)}</td><td class="rt">${moneyFull(s.amt)}</td></tr>`;
+    }).join("");
+    return out;
+  }).join("")) || '<tr><td colspan="7" class="muted">Belum ada data. Klik "Muat / perbarui detail".</td></tr>';
+}
+function renderOverdue(){
+  const u=$("overUnit")?$("overUnit").value:"ALL";
+  const over=(STATE.data.DML_Cadence||[]).filter(r=> (u==="ALL"||String(r.Unit).trim()===u) &&
+    String(r.Keyakinan).toUpperCase()==="TINGGI" && String(r.Status).toUpperCase()==="OVERDUE")
+    .sort((a,b)=>(Number(b.Hari_Sejak_Terakhir)||0)-(Number(a.Hari_Sejak_Terakhir)||0));
+  $("overBody").innerHTML = over.length
+    ? '<table class="daytbl"><thead><tr><th>Unit</th><th>Item</th><th class="rt" title="Sudah berapa hari sejak order terakhir">Sudah (hari)</th><th class="rt" title="Jarak hari antar-order yang biasa">Jeda biasa (hari)</th></tr></thead><tbody>'+
+      over.slice(0,60).map(r=>`<tr><td>${r.Unit}</td><td>${r.Nama_Item}</td><td class="rt">${r.Hari_Sejak_Terakhir}</td><td class="rt">${r.interval_median}</td></tr>`).join("")+'</tbody></table>'
+    : '<span class="muted">Tak ada item overdue (Keyakinan TINGGI) pada unit terpilih.</span>';
+}
+function copyDetailTSV(){
+  const rows=detailFiltered().sort((a,b)=>String(a.Tanggal+a.Unit+(a.Nama_Item||"")).localeCompare(String(b.Tanggal+b.Unit+(b.Nama_Item||""))));
+  if(!rows.length){ toast("Tak ada baris"); return; }
+  const cad=cadenceMap();
+  const lines=rows.map(r=>{ const c=cad[cadKey(r.Unit,r.Mapping_ID,r.Nama_Item)];
+    const lo=(c&&c.Last_Order)?dstr(c.Last_Order):"";
+    const amt=(r.Amount===""||r.Amount==null)?"":Math.round(Number(r.Amount)||0);
+    const sp=(r.Spike===true||r.Spike==="true")?"SPIKE":"";
+    return [r.Tanggal,r.Unit,r.Bucket,r.Nama_Item||"",r.Kategori||"",Number(r.Qty)||0,amt,lo,sp].join("\t"); });
+  const head="Tanggal\tUnit\tDept\tItem\tKategori\tQty\tAmount\tOrder_Terakhir\tSpike";
+  const tsv=head+"\n"+lines.join("\n");
+  const done=()=>toast(lines.length+" baris tersalin");
+  if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(tsv).then(done).catch(()=>fallbackCopy(tsv,done)); } else fallbackCopy(tsv,done);
+}
+async function ensureCostData(){
+  if(!GRP_LOADED.cost){
+    $("cogsLoading").classList.remove("hidden");
+    try{ const res=await getTabsBatch(["DML_Cost_Daily"]);
+      ["DML_Cost_Daily"].forEach(t=>{ const r=res[t]; STATE.data[t]=(r&&r.ok)?rowsToObjs(r.headers,r.rows):[]; });
+      GRP_LOADED.cost=true; initCogsFilters();
+    }catch(e){ $("cogsBanner").innerHTML='<div class="cogs-banner warn">Gagal memuat COGS: '+e.message+'</div>'; return; }
+    finally{ $("cogsLoading").classList.add("hidden"); } }
+  renderCogs();
+}
+document.querySelectorAll(".nav-item").forEach(b=>b.onclick=()=>showGroup(b.dataset.grp));
+
+/* hamburger (mobile) */
+function openSidebar(){ $("sidebar").classList.add("open"); $("backdrop").classList.add("show"); }
+function closeSidebar(){ $("sidebar").classList.remove("open"); $("backdrop").classList.remove("show"); }
+$("hamb").onclick=openSidebar; $("backdrop").onclick=closeSidebar;
+
+/* logout & refresh di sidebar */
+$("logoutBtn2").onclick=async()=>{ try{ await api({action:"logout",token:STATE.token}); }catch(e){} location.reload(); };
+$("refreshBtn").onclick=reloadData;
+async function reloadData(){
+  const btn=$("refreshBtn"); const old=btn.textContent; btn.disabled=true; btn.textContent="Memuat\u2026";
+  try{
+    const need=["Revenue_Master","Budget_Master","Forecast_Output","Event_Pipeline","DIM_UNIT","DIM_TANGGAL"];
+    const results=await getTabsBatch(need);
+    need.forEach(t=>{ const r=results[t]; STATE.data[t]=(r&&r.ok)?rowsToObjs(r.headers,r.rows):[]; });
+    STATE._dayInfo=null;
+    computePeriod(); computeSectionC(); renderKPI(); renderTableC(); renderTableD();
+    renderDailyChart(); renderSmallMultiples();
+    toast("Data diperbarui");
+  }catch(e){ showErr("Gagal refresh: "+e.message); }
+  finally{ btn.disabled=false; btn.textContent=old; }
 }
 </script>
 </body>
