@@ -29,6 +29,7 @@
     --neutral-bg: #F0EEE8;
     --shadow: 0 1px 3px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04);
     --shadow-md: 0 4px 16px rgba(0,0,0,0.08);
+    --border-radius-lg: 12px;
   }
 
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -113,12 +114,14 @@
     gap: 10px;
     margin-bottom: 20px;
     font-size: 13px;
+    flex-wrap: wrap;
   }
+  .file-bar-actions { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+  .file-bar-chips { display: inline-flex; gap: 6px; flex-wrap: wrap; }
   .file-bar-icon { color: var(--accent); font-size: 16px; }
   .file-bar-name { font-weight: 500; color: var(--accent); }
   .file-bar-info { color: var(--text2); }
   .file-bar-btn {
-    margin-left: auto;
     font-size: 12px;
     color: var(--text2);
     background: none;
@@ -547,11 +550,35 @@
   .mode-btn.active { background: var(--text); color: white; border-color: var(--text); }
   #drive-status { padding: 8px 12px; border-radius: 8px; background: var(--surface2); }
 
+  /* Angka rata kanan, chip status data */
+  .num { text-align: right; white-space: nowrap; }
+  #summary-content .summary-table th:not(:first-child),
+  #summary-content .summary-table td:not(:first-child) { text-align: right; white-space: nowrap; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: 11px; padding: 2px 9px; border-radius: 999px;
+    background: var(--surface); border: 1px solid var(--border);
+    color: var(--text2); white-space: nowrap;
+  }
+  .chip.live::before, .chip.paused::before {
+    content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--accent);
+  }
+  .chip.paused::before { background: var(--text3); }
+  .chip.warn { background: var(--warning-bg); border-color: #F0D9A8; color: var(--warning); }
+  .panel-note { font-size: 12px; color: var(--text3); margin: -4px 0 14px 2px; }
+
   @media (max-width: 768px) {
     .main { padding: 16px; }
     .header { padding: 0 16px; }
+    .header-date { display: none; }
     .brand-sub { display: none; }
     .stats-grid { grid-template-columns: 1fr 1fr; }
+    .stat-value { font-size: 18px; }
+    .file-bar { font-size: 12px; }
+    .file-bar-actions { margin-left: 0; width: 100%; }
+    .tabs { overflow-x: auto; }
+    .filter-group { flex: 1 1 140px; }
+    .filter-group input, .filter-group select { width: 100%; }
   }
 </style>
 </head>
@@ -621,7 +648,7 @@
         <div style="margin-top:24px;padding-top:20px;border-top:1px solid var(--border);">
           <div style="font-size:12px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:0.6px;margin-bottom:14px;">Cara Setup (sekali saja)</div>
           <div style="display:flex;flex-direction:column;gap:10px;">
-            <div style="display:flex;gap:12px;align-items:flex-start;"><div style="width:22px;height:22px;background:var(--accent-bg);border-radius:6px;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:11px;font-weight:700;color:var(--accent);">1</div><div style="font-size:13px;">Upload file <strong>Aging_AR.xlsx</strong> ke Google Drive (folder tim)</div></div>
+            <div style="display:flex;gap:12px;align-items:flex-start;"><div style="width:22px;height:22px;background:var(--accent-bg);border-radius:6px;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:11px;font-weight:700;color:var(--accent);">1</div><div style="font-size:13px;">Siapkan file Aging AR di Google Drive (Google Sheet atau .xlsx)</div></div>
             <div style="display:flex;gap:12px;align-items:flex-start;"><div style="width:22px;height:22px;background:var(--accent-bg);border-radius:6px;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:11px;font-weight:700;color:var(--accent);">2</div><div style="font-size:13px;">Buka <a href="https://script.google.com" target="_blank" style="color:var(--accent)">script.google.com</a> → New project → paste isi file <strong>apps-script/Code.gs</strong> dari repo ini → di Project Settings → Script Properties isi <code style="background:var(--surface2);padding:1px 5px;border-radius:4px;font-size:12px;">ACCESS_KEY</code> (password) dan <code style="background:var(--surface2);padding:1px 5px;border-radius:4px;font-size:12px;">FILE_ID</code> atau <code style="background:var(--surface2);padding:1px 5px;border-radius:4px;font-size:12px;">FILE_NAME</code></div></div>
             <div style="display:flex;gap:12px;align-items:flex-start;"><div style="width:22px;height:22px;background:var(--accent-bg);border-radius:6px;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:11px;font-weight:700;color:var(--accent);">3</div><div style="font-size:13px;">Klik <strong>Deploy → New deployment → Web app</strong> · Execute as: <em>Me</em> · Access: <em>Anyone</em> → Deploy → copy URL</div></div>
             <div style="display:flex;gap:12px;align-items:flex-start;"><div style="width:22px;height:22px;background:var(--accent-bg);border-radius:6px;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:11px;font-weight:700;color:var(--accent);">4</div><div style="font-size:13px;">Paste URL di kolom atas → klik <strong>Sambungkan</strong>. Atau isi langsung di konstanta <code style="background:var(--surface2);padding:1px 5px;border-radius:4px;font-size:12px;">APPS_SCRIPT_URL</code> di file HTML → upload ulang ke GitHub → semua device otomatis connect tanpa perlu input apapun.</div></div>
@@ -652,9 +679,15 @@
       <span class="file-bar-icon" id="file-bar-icon">📄</span>
       <span class="file-bar-name" id="file-bar-name"></span>
       <span class="file-bar-info" id="file-bar-info"></span>
-      <button class="file-bar-btn" id="btn-refresh" onclick="refreshDrive()" style="display:none;">↻ Refresh</button>
-      <button class="file-bar-btn" onclick="resetApp()" id="btn-ganti-sumber">↑ Ganti Sumber</button>
-      <button class="file-bar-btn" onclick="logout()" id="btn-logout" style="display:none;" title="Keluar dan hapus data tersimpan di perangkat ini">⎋ Keluar</button>
+      <span class="file-bar-chips">
+        <span class="chip" id="chip-cutoff" style="display:none;"></span>
+        <span class="chip live" id="chip-live" style="display:none;"></span>
+      </span>
+      <span class="file-bar-actions">
+        <button class="file-bar-btn" id="btn-refresh" onclick="refreshDrive()" style="display:none;">↻ Refresh</button>
+        <button class="file-bar-btn" onclick="resetApp()" id="btn-ganti-sumber">↑ Ganti Sumber</button>
+        <button class="file-bar-btn" onclick="logout()" id="btn-logout" style="display:none;" title="Keluar dan hapus data tersimpan di perangkat ini">⎋ Keluar</button>
+      </span>
     </div>
 
     <!-- TABS -->
@@ -730,15 +763,15 @@
       <table>
         <thead>
           <tr>
-            <th onclick="sortBy('no')" style="width:42px">No <span class="sort-arrow">↕</span></th>
-            <th onclick="sortBy('unit')" style="width:65px">Unit <span class="sort-arrow">↕</span></th>
-            <th onclick="sortBy('company')" style="width:160px">Perusahaan <span class="sort-arrow">↕</span></th>
-            <th onclick="sortBy('sales')" style="width:70px">Sales <span class="sort-arrow">↕</span></th>
-            <th onclick="sortBy('guest')" style="width:110px">Guest/PIC <span class="sort-arrow">↕</span></th>
-            <th onclick="sortBy('balance')" style="width:120px">Balance <span class="sort-arrow">↕</span></th>
-            <th onclick="sortBy('billDate')" style="width:90px">Bill Date <span class="sort-arrow">↕</span></th>
-            <th onclick="sortBy('aging')" style="width:80px">Aging <span class="sort-arrow">↕</span></th>
-            <th onclick="sortBy('lastFollowUpDate')" style="width:90px">Last F/U <span class="sort-arrow">↕</span></th>
+            <th onclick="sortBy('no', this)" style="width:42px">No <span class="sort-arrow">↕</span></th>
+            <th onclick="sortBy('unit', this)" style="width:65px">Unit <span class="sort-arrow">↕</span></th>
+            <th onclick="sortBy('company', this)" style="width:160px">Perusahaan <span class="sort-arrow">↕</span></th>
+            <th onclick="sortBy('sales', this)" style="width:70px">Sales <span class="sort-arrow">↕</span></th>
+            <th onclick="sortBy('guest', this)" style="width:110px">Guest/PIC <span class="sort-arrow">↕</span></th>
+            <th onclick="sortBy('balance', this)" class="num" style="width:120px">Balance <span class="sort-arrow">↕</span></th>
+            <th onclick="sortBy('billDate', this)" style="width:90px">Bill Date <span class="sort-arrow">↕</span></th>
+            <th onclick="sortBy('aging', this)" style="width:80px">Aging <span class="sort-arrow">↕</span></th>
+            <th onclick="sortBy('lastFollowUpDate', this)" style="width:90px">Last F/U <span class="sort-arrow">↕</span></th>
             <th style="width:95px">Status</th>
             <th style="width:140px">No Invoice</th>
             <th>Timeline Follow Up</th>
@@ -789,6 +822,16 @@ let currentTab = 'city';
 let sortField = 'no';
 let sortDir = 1;
 
+// Tanggal dasar umur piutang. Diambil dari sheet SUM (tanggal cut-off dan term bayar).
+// Kalau tidak ada, umur dihitung dari hari ini dan term 30 hari.
+let asOf = { cutOff: null, term: 30 };
+
+function todayMidnight() {
+  const t = new Date();
+  return new Date(t.getFullYear(), t.getMonth(), t.getDate());
+}
+function agingBase() { return asOf.cutOff || todayMidnight(); }
+
 // ─── HTML ESCAPE ─────────────────────────────────────────────────────────────
 // Teks dari Excel (nama perusahaan, catatan follow up, dll.) di-escape sebelum
 // dimasukkan ke HTML, supaya karakter seperti & < > tampil benar dan tidak bisa
@@ -801,6 +844,61 @@ function esc(v) {
 
 // ─── STORAGE ─────────────────────────────────────────────────────────────────
 const STORAGE_KEY = 'ar_aging_data_v1';
+
+// Baca tanggal cut-off dan term bayar dari sheet SUM.
+// Dipakai sel J1 (cut-off) dan J2 (term), sesuai susunan file Aging_AR. Kalau sel itu
+// kosong/tidak valid, dicari label "cut off" / "term" di 10 baris pertama (nilai = sel isi
+// pertama di kanannya).
+function readSummaryMeta(wb) {
+  const result = { cutOff: null, term: 30 };
+  const name = wb.SheetNames.find(n => n.trim().toUpperCase() === 'SUM');
+  if (!name) return result;
+  const ws = wb.Sheets[name];
+  const rows = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' }).slice(0, 10);
+  let origin = { r: 0, c: 0 };
+  try { origin = XLSX.utils.decode_range(ws['!ref']).s; } catch (e) {}
+
+  const valueRightOf = (re) => {
+    for (let r = 0; r < rows.length; r++) {
+      for (let c = 0; c < rows[r].length; c++) {
+        if (typeof rows[r][c] === 'string' && re.test(rows[r][c])) {
+          for (let k = c + 1; k < rows[r].length; k++) {
+            if (rows[r][k] !== '' && rows[r][k] !== null) return { r: r + origin.r, c: k + origin.c };
+          }
+        }
+      }
+    }
+    return null;
+  };
+  const toDate = (addr) => {
+    if (!addr) return null;
+    const d = readDateCell(ws, addr.c, addr.r, 0);
+    return d && d.getFullYear() >= 2020 && d.getFullYear() <= 2100 ? d : null;
+  };
+  const toTerm = (addr) => {
+    if (!addr) return null;
+    const cell = ws[XLSX.utils.encode_cell(addr)];
+    const n = cell ? parseFloat(cell.v) : NaN;
+    return n >= 1 && n <= 365 ? Math.round(n) : null;
+  };
+
+  result.cutOff = toDate({ r: 0, c: 9 }) || toDate(valueRightOf(/cut[\s-]*off/i));
+  result.term   = toTerm({ r: 1, c: 9 }) || toTerm(valueRightOf(/term/i)) || 30;
+  return result;
+}
+
+// Angka ringkas untuk kartu: Rp 2,43 Bio / Rp 16,8 Mio. Angka penuh ada di tooltip.
+function fmtShort(n) {
+  if (!n && n !== 0) return '—';
+  const a = Math.abs(n);
+  const f = (v, d) => v.toLocaleString('id-ID', { minimumFractionDigits: d, maximumFractionDigits: d });
+  if (a >= 1e9) return 'Rp ' + f(n / 1e9, 2) + ' Bio';
+  if (a >= 1e6) return 'Rp ' + f(n / 1e6, 1) + ' Mio';
+  return fmtIDR(n);
+}
+function moneyCard(n) {
+  return `<span title="${esc(fmtIDR(n))}">${fmtShort(n)}</span>`;
+}
 
 function serializeData(data) {
   // Convert Date objects to ISO strings for JSON storage
@@ -827,6 +925,8 @@ function saveToStorage(filename) {
     const payload = {
       filename,
       savedAt: new Date().toISOString(),
+      cutOff: asOf.cutOff ? asOf.cutOff.toISOString() : null,
+      term: asOf.term,
       city:  serializeData(allData.city),
       owner: serializeData(allData.owner),
     };
@@ -845,6 +945,8 @@ function loadFromStorage() {
     allData.city  = deserializeData(payload.city  || []);
     allData.owner = deserializeData(payload.owner || []);
     if (!allData.city.length && !allData.owner.length) return false;
+    asOf = { cutOff: payload.cutOff ? new Date(payload.cutOff) : null, term: payload.term || 30 };
+    renderCutoffChip();
     // Show app
     document.getElementById('count-city').textContent  = allData.city.length;
     document.getElementById('count-owner').textContent = allData.owner.length;
@@ -889,6 +991,7 @@ function hideLoading() {
 
 function handleFile(file) {
   if (!file) return;
+  stopAutoRefresh();
   if (!file.name.match(/\.(xlsx|xlsm|xls)$/i)) { showToast('Format file tidak didukung. Gunakan .xlsx'); return; }
   showLoading();
   const reader = new FileReader();
@@ -905,10 +1008,14 @@ function handleFile(file) {
   reader.readAsArrayBuffer(file);
 }
 
-function parseWorkbook(wb, filename) {
+// opts.keepView: muat ulang data tanpa pindah tab / reset filter (dipakai saat refresh)
+// opts.silent : tanpa toast "Berhasil memuat"
+function parseWorkbook(wb, filename, opts = {}) {
   const citySheet = findSheet(wb, ['CITY LEDGER', 'CITY', 'CITY_LEDGER']);
   const ownerSheet = findSheet(wb, ['OWNER LEDGER', 'OWNER', 'OWNER_LEDGER']);
   if (!citySheet && !ownerSheet) { showToast('Sheet CITY LEDGER atau OWNER LEDGER tidak ditemukan'); return false; }
+  asOf = readSummaryMeta(wb);
+  renderCutoffChip();
   allData.city = citySheet ? parseSheet(wb.Sheets[citySheet]) : [];
   allData.owner = ownerSheet ? parseSheet(wb.Sheets[ownerSheet]) : [];
   document.getElementById('count-city').textContent = allData.city.length;
@@ -918,9 +1025,33 @@ function parseWorkbook(wb, filename) {
   document.getElementById('file-bar-name').textContent = filename;
   document.getElementById('file-bar-info').textContent = `— ${allData.city.length} City Ledger, ${allData.owner.length} Owner Ledger`;
   saveToStorage(filename);
-  switchTab('city', true);
-  showToast(`Berhasil memuat ${allData.city.length + allData.owner.length} data`);
+  if (opts.keepView) refreshCurrentView();
+  else switchTab('city', true);
+  if (!opts.silent) showToast(`Berhasil memuat ${allData.city.length + allData.owner.length} data`);
   return true;
+}
+
+// Gambar ulang tab yang sedang dibuka, filter dan urutan tetap
+function refreshCurrentView() {
+  if (currentTab === 'summary')  { renderSummary();  return; }
+  if (currentTab === 'turnover') { renderTurnover(); return; }
+  populateFilterOptions();
+  applyFilters();
+}
+
+function renderCutoffChip() {
+  const el = document.getElementById('chip-cutoff');
+  if (!el) return;
+  el.style.display = 'inline-flex';
+  if (asOf.cutOff) {
+    el.className = 'chip';
+    el.textContent = `Umur per cut-off ${fmtDate(asOf.cutOff)} · term ${asOf.term} hari`;
+    el.title = 'Tanggal cut-off dan term diambil dari sheet SUM';
+  } else {
+    el.className = 'chip warn';
+    el.textContent = 'Cut-off tidak ditemukan, umur dihitung dari hari ini';
+    el.title = 'Isi tanggal cut-off di sheet SUM (sel J1)';
+  }
 }
 
 function findSheet(wb, names) {
@@ -1006,7 +1137,7 @@ function parseSheet(ws) {
       followUp: followUpText,
       lastFollowUpDate: lastFUDate,
       entries,
-      aging: billDate ? Math.floor((new Date() - billDate) / 86400000) : null,
+      aging: billDate ? Math.round((agingBase() - billDate) / 86400000) : null,
     });
   }
   return results;
@@ -1176,12 +1307,19 @@ function clearFilters() {
 }
 
 // ─── SORT ─────────────────────────────────────────────────────────────────────
-function sortBy(field) {
+function sortBy(field, th) {
   if (sortField === field) sortDir *= -1;
   else { sortField = field; sortDir = 1; }
-  document.querySelectorAll('th').forEach(th => th.classList.remove('sorted'));
-  event.currentTarget.classList.add('sorted');
-  event.currentTarget.querySelector('.sort-arrow').textContent = sortDir === 1 ? '↑' : '↓';
+  document.querySelectorAll('th').forEach(h => {
+    h.classList.remove('sorted');
+    const a = h.querySelector('.sort-arrow');
+    if (a) a.textContent = '↕';
+  });
+  if (th) {
+    th.classList.add('sorted');
+    const arrow = th.querySelector('.sort-arrow');
+    if (arrow) arrow.textContent = sortDir === 1 ? '↑' : '↓';
+  }
   applyFilters();
 }
 
@@ -1200,12 +1338,12 @@ function renderStats(data) {
   document.getElementById('stats-grid').innerHTML = `
     <div class="stat-card">
       <div class="stat-label">Total Piutang</div>
-      <div class="stat-value accent">${fmtIDR(total)}</div>
+      <div class="stat-value accent">${moneyCard(total)}</div>
       <div class="stat-sub">${data.length} invoice</div>
     </div>
     <div class="stat-card clickable" onclick="showStatModal('over90')" title="Klik untuk lihat detail">
       <div class="stat-label">Overdue &gt;90 Hari ›</div>
-      <div class="stat-value danger">${fmtIDR(over90List.reduce((s,r)=>s+r.balance,0))}</div>
+      <div class="stat-value danger">${moneyCard(over90List.reduce((s,r)=>s+r.balance,0))}</div>
       <div class="stat-sub">${over90List.length} invoice</div>
     </div>
     <div class="stat-card clickable" onclick="showStatModal('nofu')" title="Klik untuk lihat detail">
@@ -1323,7 +1461,7 @@ function renderTable(data, dateFrom, dateTo) {
 
   const tbody = document.getElementById('table-body');
   if (!data.length) {
-    tbody.innerHTML = `<tr><td colspan="11" class="no-data">Tidak ada data yang cocok dengan filter yang dipilih</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="12" class="no-data">Tidak ada data yang cocok dengan filter yang dipilih</td></tr>`;
     return;
   }
   tbody.innerHTML = data.map((r,i) => {
@@ -1364,7 +1502,7 @@ function renderTable(data, dateFrom, dateTo) {
       </td>
       <td style="font-size:12px;color:var(--text2)">${r.sales && r.sales !== '-' ? esc(r.sales) : '<span style="color:var(--text3)">—</span>'}</td>
       <td style="font-size:12px;color:var(--text2)">${r.guest && r.guest !== '-' && r.guest.trim() ? esc(r.guest) : '<span style="color:var(--text3)">—</span>'}</td>
-      <td><span class="amount">${fmtIDR(r.balance)}</span></td>
+      <td class="num"><span class="amount">${fmtIDR(r.balance)}</span></td>
       <td style="font-size:12px;color:var(--text2)">${r.billDate ? fmtDate(r.billDate) : '<span style="color:var(--text3)">—</span>'}</td>
       <td>${agingBadge}</td>
       <td style="font-size:12px">${lastFU}</td>
@@ -1451,6 +1589,7 @@ function switchTab(tab, force=false) {
 
 function resetApp() {
   if (!confirm('Kembali ke halaman awal dan ganti sumber data?')) return;
+  stopAutoRefresh();
   clearStorage();
   localStorage.removeItem('ar_script_url');
   allData = { city: [], owner: [] };
@@ -1496,7 +1635,7 @@ async function refreshDrive() {
   if (!scriptUrl) return;
   showLoading();
   showToast('Mengambil data terbaru dari Drive...');
-  await fetchFromDrive(scriptUrl);
+  await fetchFromDrive(scriptUrl, getAccessKey(), { keepView: true });
 }
 
 // ─── AKSES ───────────────────────────────────────────────────────────────────
@@ -1512,17 +1651,21 @@ class AuthError extends Error {
 
 function getAccessKey() { return sessionStorage.getItem(KEY_STORAGE) || ''; }
 
-function buildRequestUrl(url, key) {
-  if (!key) return url;
-  return url + (url.includes('?') ? '&' : '?') + 'key=' + encodeURIComponent(key);
+function buildRequestUrl(url, key, action) {
+  const params = [];
+  if (key) params.push('key=' + encodeURIComponent(key));
+  if (action) params.push('action=' + encodeURIComponent(action));
+  if (!params.length) return url;
+  return url + (url.includes('?') ? '&' : '?') + params.join('&');
 }
 
-async function requestWorkbook(url, key) {
+// action = '' → isi file; action = 'meta' → hanya info perubahan file (cek ringan)
+async function requestJson(url, key, action = '') {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
   let res;
   try {
-    res = await fetch(buildRequestUrl(url, key), { signal: ctrl.signal, cache: 'no-store' });
+    res = await fetch(buildRequestUrl(url, key, action), { signal: ctrl.signal, cache: 'no-store' });
   } catch (e) {
     if (e.name === 'AbortError') throw new Error('Server terlalu lama merespons (timeout). Coba lagi sebentar lagi.');
     throw new Error('Failed to fetch');
@@ -1537,6 +1680,11 @@ async function requestWorkbook(url, key) {
   if (json.error === 'not_configured') throw new Error('Apps Script belum diberi ACCESS_KEY di Script Properties.');
   if (json.error === 'file_not_found') throw new Error('File Aging AR tidak ditemukan di Drive. Cek FILE_ID / FILE_NAME di Script Properties.');
   if (json.error) throw new Error(json.error);
+  return json;
+}
+
+async function requestWorkbook(url, key) {
+  const json = await requestJson(url, key);
   if (!json.fileBase64) throw new Error('Response tidak valid dari Apps Script');
   return json;
 }
@@ -1547,41 +1695,49 @@ function friendlyError(e) {
     : 'Gagal memuat data: ' + e.message;
 }
 
-async function fetchFromDrive(url, key = getAccessKey()) {
+// Pasang data dari jawaban Apps Script (base64 → SheetJS, sama seperti upload lokal)
+function applyDriveJson(json, opts = {}) {
+  const binary = atob(json.fileBase64);
+  const bytes  = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  const wb = XLSX.read(bytes.buffer, { type: 'array', cellDates: false });
+
+  if (!parseWorkbook(wb, json.filename || 'Aging AR', opts)) {
+    throw new Error('Sheet CITY LEDGER / OWNER LEDGER tidak ditemukan di file Drive');
+  }
+
+  lastUpdatedAt = json.updatedAt || null;
+  const updatedAt = json.updatedAt
+    ? new Date(json.updatedAt).toLocaleDateString('id-ID',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})
+    : '—';
+  document.getElementById('file-bar-icon').textContent = '☁';
+  document.getElementById('file-bar-info').textContent =
+    `— ${allData.city.length} City Ledger, ${allData.owner.length} Owner Ledger  ·  Sheet diubah: ${updatedAt}`;
+  document.getElementById('btn-refresh').style.display = 'inline-block';
+  document.getElementById('btn-logout').style.display = 'inline-block';
+  setDriveStatus('', '');
+}
+
+// opts.keepView: tetap di tab/filter yang sama. opts.silent: refresh otomatis di latar,
+// kalau gagal karena jaringan tampilan tidak diubah (dicoba lagi di putaran berikutnya).
+async function fetchFromDrive(url, key = getAccessKey(), opts = {}) {
   if (!url) return false;
-  showLoading();
+  if (!opts.silent) showLoading();
   try {
     const json = await requestWorkbook(url, key);
     if (key) sessionStorage.setItem(KEY_STORAGE, key);
     hideLockScreen();
-
-    // Decode base64 → parse Excel dengan SheetJS (sama seperti upload lokal)
-    const binary = atob(json.fileBase64);
-    const bytes  = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-    const wb = XLSX.read(bytes.buffer, { type: 'array', cellDates: false });
-
-    if (!parseWorkbook(wb, json.filename || 'Aging AR')) {
-      throw new Error('Sheet CITY LEDGER / OWNER LEDGER tidak ditemukan di file Drive');
-    }
-
-    // Override file-bar info
-    const updatedAt = json.updatedAt
-      ? new Date(json.updatedAt).toLocaleDateString('id-ID',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})
-      : '—';
-    document.getElementById('file-bar-icon').textContent = '☁';
-    document.getElementById('file-bar-info').textContent =
-      `— ${allData.city.length} City Ledger, ${allData.owner.length} Owner Ledger  ·  Update: ${updatedAt}`;
-    document.getElementById('btn-refresh').style.display = 'inline-block';
-    document.getElementById('btn-logout').style.display = 'inline-block';
-    setDriveStatus('', '');
+    applyDriveJson(json, opts);
     hideLoading();
+    startAutoRefresh();
+    if (opts.silent) showToast('Data diperbarui dari Google Sheet');
     return true;
   } catch(e) {
     hideLoading();
 
     // Password salah / dikunci sementara → kembali ke layar password, tanpa data cache
     if (e instanceof AuthError) {
+      stopAutoRefresh();
       sessionStorage.removeItem(KEY_STORAGE);
       document.getElementById('app-content').style.display = 'none';
       showLockScreen(e.code === 'locked'
@@ -1589,6 +1745,9 @@ async function fetchFromDrive(url, key = getAccessKey()) {
         : (key ? 'Password salah atau sudah diganti. Coba lagi.' : ''));
       return false;
     }
+
+    // Refresh otomatis gagal karena jaringan: data yang tampil dibiarkan, coba lagi nanti
+    if (opts.silent) return false;
 
     const msg = friendlyError(e);
 
@@ -1606,6 +1765,7 @@ async function fetchFromDrive(url, key = getAccessKey()) {
       document.getElementById('btn-refresh').style.display = 'inline-block';
       switchTab('city', true);
       showToast('Drive gagal — menampilkan data cache');
+      startAutoRefresh();   // terus dicoba di latar; data asli dimuat begitu Drive tersambung
     } else {
       // Tidak ada cache — tampilkan error tapi JANGAN tampilkan halaman setup
       document.getElementById('upload-section').style.display = 'none';
@@ -1626,10 +1786,111 @@ async function fetchFromDrive(url, key = getAccessKey()) {
           <button onclick="fetchFromDrive(scriptUrl)" style="margin-top:14px;font-family:inherit;font-size:13px;font-weight:500;padding:8px 16px;background:var(--accent);color:white;border:none;border-radius:8px;cursor:pointer;">↻ Coba Lagi</button>
         </div>`;
       document.getElementById('table-body').innerHTML = '';
+      lastUpdatedAt = null;
+      startAutoRefresh();   // terus dicoba di latar
     }
     return false;
   }
 }
+
+// ─── AUTO REFRESH ────────────────────────────────────────────────────────────
+// Selama tab terbuka dan terlihat, viewer bertanya ke Apps Script tiap 60 detik
+// apakah Google Sheet berubah (action=meta, tanpa isi file). Kalau berubah, data
+// diambil ulang tanpa mengubah tab, filter dan urutan. Saat tab disembunyikan,
+// pengecekan berhenti, lalu langsung dicek lagi saat tab dibuka kembali.
+// Kalau Code.gs di Apps Script masih versi lama (belum kenal action=meta), jawabannya
+// berisi file penuh; viewer tetap memakainya, tapi mengecek tiap 5 menit saja.
+const POLL_MS = 60 * 1000;
+const POLL_MS_LEGACY = 5 * 60 * 1000;
+let autoRefreshOn = false;
+let pollTimer = null;
+let pollBusy = false;
+let legacyBackend = false;
+let lastUpdatedAt = null;
+let lastCheckAt = null;
+
+function startAutoRefresh() {
+  if (!scriptUrl || !getAccessKey()) return;
+  autoRefreshOn = true;
+  scheduleNextPoll();
+  renderLiveChip();
+}
+
+function stopAutoRefresh() {
+  autoRefreshOn = false;
+  clearTimeout(pollTimer);
+  pollTimer = null;
+  renderLiveChip();
+}
+
+function scheduleNextPoll() {
+  clearTimeout(pollTimer);
+  pollTimer = null;
+  if (!autoRefreshOn || document.hidden) return;
+  pollTimer = setTimeout(pollOnce, legacyBackend ? POLL_MS_LEGACY : POLL_MS);
+}
+
+async function pollOnce() {
+  if (!autoRefreshOn || pollBusy || document.hidden) return;
+  pollBusy = true;
+  try {
+    const json = await requestJson(scriptUrl, getAccessKey(), 'meta');
+    lastCheckAt = new Date();
+    if (json.fileBase64) {
+      // Apps Script versi lama: jawaban sudah berisi file penuh
+      legacyBackend = true;
+      if (json.updatedAt !== lastUpdatedAt) {
+        applyDriveJson(json, { keepView: true, silent: true });
+        showToast('Data diperbarui dari Google Sheet');
+      }
+    } else {
+      legacyBackend = false;
+      if (json.updatedAt && json.updatedAt !== lastUpdatedAt) {
+        await fetchFromDrive(scriptUrl, getAccessKey(), { keepView: true, silent: true });
+      }
+    }
+  } catch (e) {
+    if (e instanceof AuthError) {
+      // Password diganti / dikunci: kembali ke layar password
+      stopAutoRefresh();
+      sessionStorage.removeItem(KEY_STORAGE);
+      document.getElementById('app-content').style.display = 'none';
+      showLockScreen(e.code === 'locked'
+        ? 'Terlalu banyak percobaan salah. Tunggu sekitar 10 menit lalu coba lagi.'
+        : 'Password sudah diganti. Masukkan password baru.');
+    }
+    // Gangguan jaringan: diam saja, dicoba lagi di putaran berikutnya
+  } finally {
+    pollBusy = false;
+    renderLiveChip();
+    scheduleNextPoll();
+  }
+}
+
+function renderLiveChip() {
+  const el = document.getElementById('chip-live');
+  if (!el) return;
+  if (!autoRefreshOn) { el.style.display = 'none'; return; }
+  el.style.display = 'inline-flex';
+  const every = legacyBackend ? '5 menit' : '1 menit';
+  if (document.hidden) {
+    el.className = 'chip paused';
+    el.textContent = 'Auto refresh dijeda';
+  } else {
+    el.className = 'chip live';
+    el.textContent = 'Auto refresh · cek tiap ' + every;
+  }
+  el.title = lastCheckAt
+    ? 'Terakhir dicek ' + lastCheckAt.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+    : 'Belum dicek';
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (!autoRefreshOn) return;
+  renderLiveChip();
+  if (document.hidden) { clearTimeout(pollTimer); pollTimer = null; }
+  else pollOnce();
+});
 
 // Auto-load saat halaman dibuka
 window.addEventListener('load', () => {
@@ -1727,27 +1988,28 @@ function renderSummary() {
     <div class="stats-grid" style="margin-bottom:20px;">
       <div class="stat-card">
         <div class="stat-label">Grand Total Piutang</div>
-        <div class="stat-value accent">${fmtIDR(grandTotal.total)}</div>
+        <div class="stat-value accent">${moneyCard(grandTotal.total)}</div>
         <div class="stat-sub">${city.length + owner.length} invoice · ${units.length} unit</div>
       </div>
       <div class="stat-card">
         <div class="stat-label" style="color:#3B6D11">● &lt;30 Hari</div>
-        <div class="stat-value" style="color:#3B6D11">${fmtIDR(grandTotal.d30)}</div>
+        <div class="stat-value" style="color:#3B6D11">${moneyCard(grandTotal.d30)}</div>
         <div class="stat-sub">${pct(grandTotal.d30, grandTotal.total)}% dari total</div>
       </div>
       <div class="stat-card">
         <div class="stat-label" style="color:#185FA5">● 31–60 Hari</div>
-        <div class="stat-value" style="color:#185FA5">${fmtIDR(grandTotal.d60)}</div>
+        <div class="stat-value" style="color:#185FA5">${moneyCard(grandTotal.d60)}</div>
         <div class="stat-sub">${pct(grandTotal.d60, grandTotal.total)}% dari total</div>
       </div>
       <div class="stat-card">
         <div class="stat-label" style="color:#9B2335">● &gt;90 Hari</div>
-        <div class="stat-value danger">${fmtIDR(grandTotal.d90p)}</div>
+        <div class="stat-value danger">${moneyCard(grandTotal.d90p)}</div>
         <div class="stat-sub">${pct(grandTotal.d90p, grandTotal.total)}% dari total</div>
       </div>
     </div>`;
 
   document.getElementById('summary-content').innerHTML = `
+    <div class="panel-note">${asOf.cutOff ? 'Umur piutang per cut-off ' + fmtDate(asOf.cutOff) + ' (sheet SUM)' : 'Umur piutang dihitung dari hari ini'}</div>
     ${cardsHtml}
     <div class="summary-section">
       <div class="summary-section-title">Grand Total Aging per Unit</div>
@@ -1827,6 +2089,7 @@ async function checkPassword() {
 
 // Buka file Excel dari perangkat sendiri (tidak butuh password, data tidak dari Drive)
 function openLocalMode() {
+  stopAutoRefresh();
   hideLockScreen();
   document.getElementById('app-content').style.display = 'none';
   document.getElementById('upload-section').style.display = 'block';
@@ -1836,6 +2099,8 @@ function openLocalMode() {
 // Keluar: hapus sesi dan data tersimpan di perangkat ini
 function logout() {
   if (!confirm('Keluar dari viewer? Data yang tersimpan di perangkat ini juga akan dihapus.')) return;
+  stopAutoRefresh();
+  lastUpdatedAt = null;
   sessionStorage.removeItem(KEY_STORAGE);
   sessionStorage.removeItem('ar_auth');
   clearStorage();
@@ -1856,8 +2121,9 @@ function logout() {
 function renderTurnover() {
   const all = [...(allData.city||[])];  // Analytics khusus City Ledger
   if (!all.length) { document.getElementById('turnover-content').innerHTML = '<p style="padding:20px;color:var(--text3)">Tidak ada data</p>'; return; }
-  const today = new Date();
-  const todayMs = today.getTime();
+  const today = new Date();          // dipakai untuk umur follow up
+  const base  = agingBase();         // dipakai untuk jatuh tempo (cut-off)
+  const term  = asOf.term || 30;
 
   // ── 1. AVERAGE COLLECTION PERIOD ──────────────────────────────────────────
   const withAge = all.filter(r => r.aging !== null);
@@ -1871,13 +2137,13 @@ function renderTurnover() {
 
   // ── 2. DUE DATE MONITORING ────────────────────────────────────────────────
   // Parse due date from "Due Date" field — stored as string like "19-Oct-25 (Over 184 Days)"
-  // We already have invoiceDate; due = invoiceDate + 30 days (standard)
+  // Jatuh tempo = invoice date + term (sheet SUM), dibandingkan dengan tanggal cut-off
   const dueSoon   = []; // due dalam 7 hari ke depan
   const overdue   = []; // sudah lewat due date
   all.forEach(r => {
     if (!r.invoiceDate) return;
-    const dueDate = new Date(r.invoiceDate.getTime() + 30*24*60*60*1000);
-    const diffDays = Math.floor((dueDate - today) / 86400000);
+    const dueDate = new Date(r.invoiceDate.getFullYear(), r.invoiceDate.getMonth(), r.invoiceDate.getDate() + term);
+    const diffDays = Math.round((dueDate - base) / 86400000);
     if (diffDays < 0) overdue.push({...r, dueDate, overdueDays: Math.abs(diffDays)});
     else if (diffDays <= 7) dueSoon.push({...r, dueDate, daysLeft: diffDays});
   });
@@ -1970,7 +2236,7 @@ function renderTurnover() {
 
   const dueDateHtml = `
     <div class="summary-section">
-      <div class="summary-section-title">Due Date — Jatuh Tempo dalam 7 Hari (${dueSoon.length})</div>
+      <div class="summary-section-title">Jatuh Tempo dalam 7 Hari setelah ${asOf.cutOff ? 'cut-off' : 'hari ini'} (${dueSoon.length})</div>
       <div class="summary-table-wrap" style="margin-bottom:16px">
         <table class="summary-table">
           <thead><tr><th>Unit</th><th>Perusahaan</th><th>No Invoice</th><th>Balance</th><th>Due</th></tr></thead>
@@ -2044,10 +2310,7 @@ function renderTurnover() {
     </div>`;
 
   document.getElementById('turnover-content').innerHTML =
-    acpHtml + dueDateHtml + repeatRows.length ? repeatHtml + salesHtml : salesHtml;
-
-  // Re-set innerHTML properly
-  document.getElementById('turnover-content').innerHTML = acpHtml + dueDateHtml + repeatHtml + salesHtml;
+    acpHtml + dueDateHtml + (repeatRows.length ? repeatHtml : '') + salesHtml;
 }
 
 // ─── SETTINGS ────────────────────────────────────────────────────────────────
