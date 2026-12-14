@@ -160,6 +160,11 @@ tr.total td { font-weight: 600; background: var(--card); }
 .m-row:first-child { border-top: 0; }
 .m-meta { text-align: right; display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--muted); }
 .m-meta b { color: var(--navy); font-weight: 500; font-size: 13px; }
+.lg-seg { background: var(--cream); margin: 12px 0 6px; flex-wrap: wrap; }
+.lg-seg .lg-n { opacity: .7; font-size: 12px; margin-left: 2px; }
+.lg-sum { font-size: 12px; color: var(--muted); margin: 4px 0 2px; }
+.lg-head { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; font-weight: 600; color: var(--navy); padding: 14px 0 6px; border-bottom: 1px solid var(--line); }
+.lg-head + .m-row { border-top: 0; }
 
 /* ── lock & upload ── */
 #lock-screen { position: fixed; inset: 0; background: var(--glow); display: none; align-items: center; justify-content: center; padding: 20px; z-index: 250; }
@@ -355,7 +360,7 @@ const I18N = {
     sinceSub: 'new / settled or archived', firstVisit: 'Shown from your next visit',
     ageTitle: 'Receivables by age', ageNote: 'Age is counted from the event date (invoice date if empty).',
     top10: 'Top 10 customers', topNote: 'Navy: up to 90 days · coral: over 90 days', seeAll: 'See all',
-    salesOverdue: 'Past due date, by sales', noSales: '(No sales)', nothing: 'Nothing here',
+    salesOverdue: 'Past due date, by sales', noSales: '(No sales)', nothing: 'Nothing here', lgAll: 'All', lgUnknown: 'Ledger unknown', lgSum: '{n} invoices · {v}',
     scopeAll: 'City Ledger + Owner Ledger',
     newInv: 'New invoices', goneInv: 'Settled or archived', changesTitle: 'Changes since your last visit ({d})', newBadge: 'New',
     // alasan perlu tindakan
@@ -421,7 +426,7 @@ const I18N = {
     sinceSub: 'baru / lunas atau diarsip', firstVisit: 'Tampil mulai kunjungan berikutnya',
     ageTitle: 'Umur piutang', ageNote: 'Umur dihitung dari tanggal event (tanggal invoice kalau kosong).',
     top10: '10 customer terbesar', topNote: 'Navy: sampai 90 hari · coral: lewat 90 hari', seeAll: 'Lihat semua',
-    salesOverdue: 'Lewat jatuh tempo, per sales', noSales: '(Tanpa sales)', nothing: 'Tidak ada',
+    salesOverdue: 'Lewat jatuh tempo, per sales', noSales: '(Tanpa sales)', nothing: 'Tidak ada', lgAll: 'Semua', lgUnknown: 'Ledger tidak diketahui', lgSum: '{n} invoice · {v}',
     scopeAll: 'City Ledger + Owner Ledger',
     newInv: 'Invoice baru', goneInv: 'Lunas atau diarsip', changesTitle: 'Perubahan sejak kunjungan terakhir ({d})', newBadge: 'Baru',
     rPromise: 'Janji bayar lewat {n} hari', rNoFu: 'Belum ada follow up', rStale: 'Follow up terakhir {n} hari lalu',
@@ -910,7 +915,7 @@ function clearStorage() {
 const SEEN_KEY = 'ar_seen_v1';       // localStorage: daftar terakhir yang dilihat
 const BASE_KEY = 'ar_baseline_v1';   // sessionStorage: pembanding untuk tab ini
 function trackChanges() {
-  const cur = allRows().map(r => ({ k: r.key, c: r.company, b: Math.round(r.balance), u: r.unit }));
+  const cur = allRows().map(r => ({ k: r.key, c: r.company, b: Math.round(r.balance), u: r.unit, l: r.ledger }));
   let base = sessionStorage.getItem(BASE_KEY);
   if (!base) {
     base = localStorage.getItem(SEEN_KEY) || JSON.stringify({ at: null, rows: null });
@@ -1098,6 +1103,52 @@ function listRowsHtml(rows) {
     <div class="m-meta"><b>${r.line1}</b><span class="${r.alert ? 'sub alert' : ''}">${esc(r.line2 || '')}</span></div></div>`).join('');
 }
 
+// ─── MODAL DENGAN PILIHAN LEDGER (Semua / City / Owner) ────────────────────
+// cfg.sections: [{ label, items: [{ ledger, balance, view, row }] }]
+// view = baris untuk listRowsHtml, row = baris data asli (untuk Salin ke Excel).
+const LEDGER_TABS = [['city', 'navCity'], ['owner', 'navOwner']];
+function ledgerOf(x) { return x.ledger === 'city' || x.ledger === 'owner' ? x.ledger : ''; }
+function sumBal(arr) { return arr.reduce((s, x) => s + (Number(x.balance) || 0), 0); }
+function showLedgerModal(cfg) {
+  const all = cfg.sections.flatMap(sec => sec.items);
+  const tabs = [['all', t('lgAll'), all], ...LEDGER_TABS.map(([k, l]) => [k, t(l), all.filter(x => ledgerOf(x) === k)])];
+  const unknown = all.filter(x => !ledgerOf(x));
+  if (unknown.length) tabs.push(['none', t('lgUnknown'), unknown]);
+  const groups = [...LEDGER_TABS.map(([k, l]) => [k, t(l)]), ['', t('lgUnknown')]];
+  let pick = 'all';
+  const inPick = (x) => pick === 'all' || (pick === 'none' ? !ledgerOf(x) : ledgerOf(x) === pick);
+  const sumLine = (arr) => `<div class="lg-sum">${esc(t('lgSum', { n: arr.length, v: '' }))}${money(sumBal(arr))}</div>`;
+  const sectionHtml = (sec) => {
+    const items = sec.items.filter(inPick);
+    const head = sec.label ? `<div class="card-title" style="margin:14px 0 2px">${esc(sec.label)} (${items.length})</div>` : '';
+    if (pick !== 'all') return head + (items.length ? sumLine(items) : '') + listRowsHtml(items.map(x => x.view));
+    if (!items.length) return head + listRowsHtml([]);
+    return head + groups.map(([k, l]) => {
+      const g = items.filter(x => ledgerOf(x) === k);
+      if (!g.length) return '';
+      return `<div class="lg-head"><span>${esc(l)} · ${g.length}</span><span>${money(sumBal(g))}</span></div>${listRowsHtml(g.map(x => x.view))}`;
+    }).join('');
+  };
+  const copyBtn = cfg.copyable ? `<button class="btn-soft lg-copy">${esc(t('copyExcel'))}</button>` : '';
+  const m = showModal(cfg.title, '<div class="lg-wrap"></div>', copyBtn);
+  const wrap = m.querySelector('.lg-wrap');
+  const render = () => {
+    const seg = `<div class="seg lg-seg" role="group" aria-label="Ledger">${tabs.map(([k, l, arr]) =>
+      `<button type="button" data-lg="${k}" aria-pressed="${pick === k}">${esc(l)} <span class="lg-n">${arr.length}</span></button>`).join('')}</div>`;
+    const picked = all.filter(inPick);
+    wrap.innerHTML = seg + (pick === 'all' && picked.length ? sumLine(picked) : '') + cfg.sections.map(sectionHtml).join('');
+  };
+  wrap.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-lg]');
+    if (!b) return;
+    pick = b.dataset.lg; render();
+    const nb = wrap.querySelector(`button[data-lg="${pick}"]`); if (nb) nb.focus();
+  });
+  const cb = m.querySelector('.lg-copy');
+  if (cb) cb.addEventListener('click', () => copyRows(all.filter(inPick).map(x => x.row).filter(Boolean)));
+  render();
+}
+
 // ─── SALIN KE EXCEL ──────────────────────────────────────────────────────────
 // Tab-separated, angka tanpa "Rp" dan titik ribuan, tanggal yyyy-mm-dd.
 // Kolom guest tidak ada di data, jadi tidak ikut tersalin.
@@ -1208,17 +1259,17 @@ function copyTopCustomers() {
   copyTable([t('thCustomer'), t('thInv'), t('thTotal'), t('thOver90')], c.map(x => [x.company, x.rows.length, Math.round(x.total), Math.round(x.over90)]));
 }
 function showActionModal() {
-  const rows = _actionRows.map(({ r, why }) => ({ unit: r.unit, company: r.company, event: r.event, line1: money(r.balance), line2: why.text + (r.noInv ? ' · ' + r.noInv : ''), alert: true }));
-  showModal(`${esc(t('mAction'))} <span class="muted">(${rows.length})</span>`, listRowsHtml(rows),
-    `<button class="btn-soft" onclick="copyRows(_actionRows.map(x=>x.r))">${esc(t('copyExcel'))}</button>`);
+  const items = _actionRows.map(({ r, why }) => ({ ledger: r.ledger, balance: r.balance, row: r,
+    view: { unit: r.unit, company: r.company, event: r.event, line1: money(r.balance), line2: why.text + (r.noInv ? ' · ' + r.noInv : ''), alert: true } }));
+  showLedgerModal({ title: `${esc(t('mAction'))} <span class="muted">(${items.length})</span>`, sections: [{ items }], copyable: true });
 }
 function showChangesModal() {
   if (!changes.ready) return;
-  const added = changes.added.map(r => ({ unit: r.unit, company: r.company, event: r.event, line1: money(r.balance), line2: r.noInv || '' }));
-  const gone = changes.gone.map(r => ({ unit: r.u, company: r.c, line1: money(r.b), line2: '' }));
-  showModal(esc(t('changesTitle', { d: changes.at ? fmtDateTime(changes.at) : '—' })),
-    `<div class="card-title" style="margin:12px 0 4px">${esc(t('newInv'))} (${added.length})</div>${listRowsHtml(added)}
-     <div class="card-title" style="margin:16px 0 4px">${esc(t('goneInv'))} (${gone.length})</div>${listRowsHtml(gone)}`);
+  const added = changes.added.map(r => ({ ledger: r.ledger, balance: r.balance,
+    view: { unit: r.unit, company: r.company, event: r.event, line1: money(r.balance), line2: r.noInv || '' } }));
+  const gone = changes.gone.map(r => ({ ledger: r.l, balance: r.b, view: { unit: r.u, company: r.c, line1: money(r.b), line2: '' } }));
+  showLedgerModal({ title: esc(t('changesTitle', { d: changes.at ? fmtDateTime(changes.at) : '—' })),
+    sections: [{ label: t('newInv'), items: added }, { label: t('goneInv'), items: gone }] });
 }
 
 // ─── LEDGER (CITY / OWNER) ───────────────────────────────────────────────────
@@ -1321,6 +1372,12 @@ function showStatModal(type, scope) {
       .map(r => ({ unit: r.unit, company: r.company, event: r.event, line1: esc(r.lastFollowUpDate ? t('lastFu', { d: fmtDate(r.lastFollowUpDate) }) : t('noFuYet')), line2: r.noInv || '—' }));
   }
   if (!list.length) { showToast(t('noData')); return; }
+  if (scope === 'all' && type === 'over90') {
+    const rows = data.filter(r => r.aging > 90).sort((a, b) => b.balance - a.balance);
+    const items = rows.map((r, i) => ({ ledger: r.ledger, balance: r.balance, row: r, view: list[i] }));
+    showLedgerModal({ title: `${esc(title)} <span class="muted">(${list.length})</span>`, sections: [{ items }], copyable: true });
+    return;
+  }
   showModal(`${esc(title)} <span class="muted">(${list.length})</span>`, listRowsHtml(list));
 }
 function parseLocalDate(s) {
