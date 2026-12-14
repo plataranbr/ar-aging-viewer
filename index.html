@@ -140,6 +140,13 @@ tr.total td { font-weight: 600; background: var(--card); }
 .timeline { display: flex; flex-direction: column; gap: 4px; min-width: 240px; max-width: 380px; }
 .tl { font-size: 12px; color: var(--muted); padding-left: 10px; border-left: 2px solid var(--line); white-space: pre-wrap; }
 .tl.latest { color: var(--navy); border-left-color: var(--coral); }
+.tl-old { display: none; flex-direction: column; gap: 4px; }
+.timeline.open .tl-old { display: flex; }
+.tl-tog { align-self: flex-start; min-height: 32px; padding: 0 10px; border: 0; border-radius: 10px; background: var(--mist); color: var(--navy-2); font-size: 12px; cursor: pointer; }
+.tl-tog:hover { background: #d9dfeb; }
+.tl-tog .when-open { display: none; }
+.timeline.open .tl-tog .when-open { display: inline; }
+.timeline.open .tl-tog .when-closed { display: none; }
 .no-data { text-align: center; color: var(--muted); padding: 28px; }
 
 /* ── modal ── */
@@ -290,7 +297,7 @@ tr.total td { font-weight: 600; background: var(--card); }
             <button class="btn-line" onclick="clearFilters()" data-i18n="reset">Reset</button>
           </div>
         </div>
-        <div class="results"><span id="results-info"></span><button class="btn-soft" onclick="copyLedger()" data-i18n="copyExcel">Copy to Excel</button></div>
+        <div class="results"><span id="results-info"></span><span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn-soft" id="tl-all" onclick="toggleAllTl()">Expand all timelines</button><button class="btn-soft" onclick="copyLedger()" data-i18n="copyExcel">Copy to Excel</button></span></div>
         <div class="table-wrap"><table>
           <thead><tr id="ledger-head"></tr></thead>
           <tbody id="table-body"></tbody>
@@ -359,6 +366,7 @@ const I18N = {
     thNo: '#', thUnit: 'Unit', thCompany: 'Customer / event', thSales: 'Sales', thBalance: 'Balance', thEventDate: 'Event date', thAging: 'Aging',
     thDue: 'Due date', thLastFu: 'Last F/U', thStatus: 'Status', thInvNo: 'Invoice no', thTimeline: 'Follow-up timeline',
     noMatch: 'No invoices match the filters', noNotes: 'No notes', noNotesRange: 'No follow-up in this range',
+    tlEarlier: '▸ {n} earlier', tlHide: '▾ Hide earlier', tlExpandAll: 'Expand all timelines', tlCollapseAll: 'Collapse all timelines',
     overdueDays: '{n} days late', dueInDays: 'in {n} days', dueToday: 'today', paidDone: 'Done payment',
     days: '{n} days', dAbbr: 'd',
     // modal
@@ -422,6 +430,7 @@ const I18N = {
     thNo: 'No', thUnit: 'Unit', thCompany: 'Customer / event', thSales: 'Sales', thBalance: 'Balance', thEventDate: 'Tgl event', thAging: 'Umur',
     thDue: 'Jatuh tempo', thLastFu: 'F/U terakhir', thStatus: 'Status', thInvNo: 'No invoice', thTimeline: 'Timeline follow up',
     noMatch: 'Tidak ada invoice yang cocok dengan filter', noNotes: 'Tidak ada catatan', noNotesRange: 'Tidak ada follow up di rentang ini',
+    tlEarlier: '▸ {n} sebelumnya', tlHide: '▾ Tutup sebelumnya', tlExpandAll: 'Buka semua timeline', tlCollapseAll: 'Tutup semua timeline',
     overdueDays: 'lewat {n} hari', dueInDays: '{n} hari lagi', dueToday: 'hari ini', paidDone: 'Done payment',
     days: '{n} hari', dAbbr: 'hr',
     mOver90: 'Lewat 90 hari', mNoFu: 'Tanpa follow up jelas', mStale: 'Follow up > 14 hari lalu', mAction: 'Perlu tindakan',
@@ -1331,10 +1340,46 @@ function dueCell(r) {
   const tag = od > 0 ? `<span class="badge b-alert">${esc(t('overdueDays', { n: od }))}</span>` : od === 0 ? `<span class="badge">${esc(t('dueToday'))}</span>` : `<span class="badge b-line">${esc(t('dueInDays', { n: -od }))}</span>`;
   return `<div class="num" style="font-size:12px">${fmtDate(d)}</div>${tag}`;
 }
+// Timeline follow up: catatan terbaru selalu tampil, catatan sebelumnya bisa dibuka/tutup per baris.
+// Status buka disimpan per invoice (key), jadi tetap terbuka saat data di-refresh.
+const tlOpen = new Set();
+function timelineHtml(entries, filtered) {
+  if (!entries.length) return `<span class="muted" style="font-size:12px">${esc(t(filtered ? 'noNotesRange' : 'noNotes'))}</span>`;
+  const newestFirst = entries.slice().reverse();
+  const latest = `<div class="tl latest">${esc(normalizeDatesInText(newestFirst[0]))}</div>`;
+  const older = newestFirst.slice(1);
+  if (!older.length) return latest;
+  const olderHtml = older.map(e => `<div class="tl">${esc(normalizeDatesInText(e))}</div>`).join('');
+  return `${latest}<div class="tl-old">${olderHtml}</div>` +
+    `<button type="button" class="tl-tog" onclick="toggleTl(this)"><span class="when-closed">${esc(t('tlEarlier', { n: older.length }))}</span><span class="when-open">${esc(t('tlHide'))}</span></button>`;
+}
+function toggleTl(btn) {
+  const box = btn.closest('.timeline');
+  const open = box.classList.toggle('open');
+  const key = box.dataset.key;
+  if (open) tlOpen.add(key); else tlOpen.delete(key);
+  updateTlAllBtn();
+}
+function tlBoxes() { return Array.from(document.querySelectorAll('#table-body .timeline')).filter(b => b.querySelector('.tl-tog')); }
+function updateTlAllBtn() {
+  const btn = document.getElementById('tl-all');
+  if (!btn) return;
+  const boxes = tlBoxes();
+  btn.hidden = !boxes.length;
+  const allOpen = boxes.length && boxes.every(b => b.classList.contains('open'));
+  btn.textContent = t(allOpen ? 'tlCollapseAll' : 'tlExpandAll');
+  btn.dataset.state = allOpen ? 'open' : 'closed';
+}
+function toggleAllTl() {
+  const boxes = tlBoxes();
+  const open = document.getElementById('tl-all').dataset.state !== 'open';
+  boxes.forEach(b => { b.classList.toggle('open', open); if (open) tlOpen.add(b.dataset.key); else tlOpen.delete(b.dataset.key); });
+  updateTlAllBtn();
+}
 function renderTable(data, dateFrom, dateTo) {
   const fromDate = parseLocalDate(dateFrom), toDate = parseLocalDate(dateTo);
   const tbody = document.getElementById('table-body');
-  if (!data.length) { tbody.innerHTML = `<tr><td colspan="12" class="no-data">${esc(t('noMatch'))}</td></tr>`; return; }
+  if (!data.length) { tbody.innerHTML = `<tr><td colspan="12" class="no-data">${esc(t('noMatch'))}</td></tr>`; updateTlAllBtn(); return; }
   tbody.innerHTML = data.map((r, i) => {
     let entries = r.entries;
     if (fromDate || toDate) {
@@ -1346,9 +1391,8 @@ function renderTable(data, dateFrom, dateTo) {
         return true;
       });
     }
-    const tl = entries.length
-      ? entries.map((e, idx) => `<div class="tl${idx === entries.length - 1 ? ' latest' : ''}">${esc(normalizeDatesInText(e))}</div>`).join('')
-      : `<span class="muted" style="font-size:12px">${esc(t((fromDate || toDate) ? 'noNotesRange' : 'noNotes'))}</span>`;
+    const tl = timelineHtml(entries, fromDate || toDate);
+    const tlOpenCls = tlOpen.has(r.key) ? ' open' : '';
     const why = actionReason(r);
     const isNew = changes.addedKeys.has(r.key);
     return `<tr>
@@ -1363,9 +1407,10 @@ function renderTable(data, dateFrom, dateTo) {
       <td class="num" style="font-size:12px;white-space:nowrap">${r.lastFollowUpDate ? fmtDate(r.lastFollowUpDate) : '<span class="muted">—</span>'}</td>
       <td>${statusBadge(r.status)}</td>
       <td style="font-size:12px;word-break:break-all">${r.noInv ? esc(r.noInv) : '<span class="muted">—</span>'}</td>
-      <td><div class="timeline">${tl}</div></td>
+      <td><div class="timeline${tlOpenCls}" data-key="${esc(r.key)}">${tl}</div></td>
     </tr>`;
   }).join('');
+  updateTlAllBtn();
 }
 
 // ─── CUSTOMER ────────────────────────────────────────────────────────────────
