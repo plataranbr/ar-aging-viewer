@@ -9,7 +9,7 @@
 
   // ─── KONFIGURASI ───────────────────────────────────────────────────────────
   // Isi setelah Apps Script Cashflow di-deploy (URL berakhiran /exec).
-  const CF_API_URL = '';
+  const CF_API_URL = 'https://script.google.com/macros/s/AKfycbxTwfVnmQmvvTsuC5SJexTgk-J9B69bYEs3pamY3vPlphsAdhBbsvFV5oJa_rsXRVt9/exec';
   // Client ID OAuth yang sama dengan FMD (alamat situs sama: plataranbr.github.io).
   const CF_CLIENT_ID = '551623373117-uumtu4ortk0r2vtjhe19trbun7tvvfe3.apps.googleusercontent.com';
   const SESSION_KEY = 'cf_session';      // sessionStorage: hilang saat tab ditutup
