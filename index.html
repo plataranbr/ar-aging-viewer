@@ -230,6 +230,7 @@ tr.total td { font-weight: 600; background: var(--card); }
     <div id="lock-error" role="alert"></div>
     <button id="lock-btn" class="btn-coral" type="submit" data-i18n="signIn">Sign in</button>
     <button type="button" class="link-btn" onclick="openLocalMode()" data-i18n="openExcelInstead">Open an Excel file from this device instead</button>
+    <button type="button" class="btn-soft cf-open" onclick="window.CF && CF.open()" data-i18n="cfOpen">Open Cashflow (Google sign-in)</button>
   </form>
 </div>
 
@@ -242,7 +243,7 @@ tr.total td { font-weight: 600; background: var(--card); }
     <div class="sb-group" data-i18n="grpAr">AR Aging</div>
     <nav id="sb-nav" style="display:flex;flex-direction:column;gap:4px"></nav>
     <div class="sb-group" data-i18n="grpOther">Other</div>
-    <button class="sb-item" disabled data-tip="cashflowSoon"><span data-icon="cash"></span><span class="lbl"><span data-i18n="cashflow">Cashflow</span><span class="pill-soon" data-i18n="soon">soon</span></span></button>
+    <button class="sb-item" id="sb-cashflow" onclick="showView('cashflow')" data-tip="cashflow"><span data-icon="cash"></span><span class="lbl"><span data-i18n="cashflow">Cashflow</span></span></button>
     <div class="sb-spacer"></div>
     <button class="sb-item" onclick="openLocalMode()" data-tip="openExcel"><span data-icon="upload"></span><span class="lbl" data-i18n="openExcel">Open Excel file</span></button>
     <button class="sb-item" id="btn-settings" onclick="openSettings()" data-tip="settings" style="display:none"><span data-icon="gear"></span><span class="lbl" data-i18n="settings">Settings</span></button>
@@ -266,7 +267,7 @@ tr.total td { font-weight: 600; background: var(--card); }
         <button class="btn-coral" id="btn-refresh" onclick="refreshDrive()" style="display:none" data-i18n="refresh">Refresh</button>
       </div>
     </div>
-    <div class="chips"><span class="chip" id="chip-cutoff" style="display:none"></span><span class="chip" id="chip-live" style="display:none"></span><span class="chip" data-i18n="noGuest">Guest names and contacts are not shown</span></div>
+    <div class="chips" id="ar-chips"><span class="chip" id="chip-cutoff" style="display:none"></span><span class="chip" id="chip-live" style="display:none"></span><span class="chip" data-i18n="noGuest">Guest names and contacts are not shown</span></div>
 
     <!-- Upload / mode lokal -->
     <section id="upload-section">
@@ -312,6 +313,9 @@ tr.total td { font-weight: 600; background: var(--card); }
       <div id="view-summary" class="view stack" style="display:none"></div>
       <div id="view-analytics" class="view stack" style="display:none"></div>
     </section>
+
+    <!-- Menu Cashflow (cashflow.js, login Google terpisah dari password AR) -->
+    <section id="cf-section"></section>
   </main>
 </div>
 
@@ -486,7 +490,7 @@ function setLang(l) {
 
 // ─── STATE ───────────────────────────────────────────────────────────────────
 let allData = { city: [], owner: [] };
-let currentView = 'dashboard';     // dashboard | city | owner | customers | summary | analytics
+let currentView = 'dashboard';     // dashboard | city | owner | customers | summary | analytics | cashflow
 let currentTab = 'city';           // ledger yang dipakai tabel (city / owner)
 let sortField = 'no';
 let sortDir = 1;
@@ -1029,7 +1033,9 @@ function renderNav() {
     return `<button class="sb-item${currentView === v.id ? ' active' : ''}" onclick="showView('${v.id}')" title="${esc(t(v.label))}"${currentView === v.id ? ' aria-current="page"' : ''}>${icon(v.icon)}<span class="lbl"><span>${esc(t(v.label))}</span>${cnt}</span></button>`;
   }).join('');
   document.querySelectorAll('[data-icon]').forEach(el => { el.outerHTML = icon(el.dataset.icon); });
-  const bottom = [['dashboard', 'navDashboard', 'dash'], ['city', 'navCity', 'city'], ['customers', 'navCustomers', 'users'], ['analytics', 'navAnalytics', 'chart']];
+  const cfBtn = document.getElementById('sb-cashflow');
+  if (cfBtn) { cfBtn.classList.toggle('active', currentView === 'cashflow'); if (currentView === 'cashflow') cfBtn.setAttribute('aria-current', 'page'); else cfBtn.removeAttribute('aria-current'); }
+  const bottom = [['dashboard', 'navDashboard', 'dash'], ['city', 'navCity', 'city'], ['customers', 'navCustomers', 'users'], ['cashflow', 'cashflow', 'cash']];
   document.getElementById('bottom-nav').innerHTML = bottom.map(([id, l, ic]) =>
     `<button class="${currentView === id ? 'active' : ''}" onclick="showView('${id}')"${currentView === id ? ' aria-current="page"' : ''}>${icon(ic)}<span>${esc(t(l))}</span></button>`
   ).join('') + `<button onclick="openDrawer()">${icon('menu')}<span>${esc(t('navMenu'))}</span></button>`;
@@ -1053,6 +1059,18 @@ function showView(view, force = false) {
   const prev = currentView;
   currentView = view;
   closeDrawer();
+  // Cashflow: tampilan terpisah (cashflow.js), login Google sendiri.
+  const isCf = view === 'cashflow';
+  document.body.classList.toggle('cf-mode', isCf);
+  if (isCf || prev === 'cashflow') history.replaceState(null, '', location.pathname + location.search + (isCf ? '#cashflow' : ''));
+  if (isCf) {
+    renderNav(); renderAll();
+    if (window.CF) CF.onShow();
+    if (prev !== view) window.scrollTo({ top: 0 });
+    return;
+  }
+  // Pindah dari Cashflow ke AR tanpa password AR: minta password dulu.
+  if (prev === 'cashflow' && scriptUrl && !getAccessKey() && dataSource !== 'local' && !allRows().length) showLockScreen('');
   document.querySelectorAll('.view').forEach(el => { el.style.display = 'none'; });
   const isLedger = view === 'city' || view === 'owner';
   document.getElementById(isLedger ? 'view-ledger' : 'view-' + view).style.display = '';
@@ -1067,6 +1085,7 @@ function showView(view, force = false) {
   if (prev !== view) window.scrollTo({ top: 0 });
 }
 function renderAll() {
+  if (currentView === 'cashflow') { if (window.CF) CF.render(); return; }
   if (!allRows().length && dataSource !== 'local') {
     renderSourceLine(); renderCutoffChip(); renderLiveChip();
     return;
@@ -1683,6 +1702,7 @@ function applyDriveJson(json, opts = {}) {
 }
 
 async function refreshDrive() {
+  if (currentView === 'cashflow') { if (window.CF) CF.reload(); return; }
   if (!scriptUrl) return;
   showToast(t('fetching'));
   await fetchFromDrive(scriptUrl, getAccessKey(), { keepView: true });
@@ -1851,6 +1871,13 @@ async function checkPassword() {
 }
 // Buka file Excel dari perangkat sendiri (tidak butuh password, data tidak dari Google)
 function openLocalMode() {
+  if (currentView === 'cashflow') {
+    currentView = 'dashboard';
+    document.body.classList.remove('cf-mode');
+    history.replaceState(null, '', location.pathname + location.search);
+    document.getElementById('page-title').textContent = 'AR Aging';
+    renderNav();
+  }
   stopAutoRefresh();
   hideLockScreen();
   closeDrawer();
@@ -1945,5 +1972,6 @@ function showToast(msg) {
   document.getElementById('upload-section').style.display = 'block';
 })();
 </script>
+<script src="cashflow.js?v=20261219a"></script>
 </body>
 </html>

@@ -98,6 +98,33 @@ Kalau file adalah Google Sheet dengan tab `KK AR`, Apps Script mengirim JSON ber
 yang diizinkan saja (tanpa tamu) dan hanya baris dengan saldo. File lain dikirim sebagai `.xlsx`.
 ID Sheet hanya disimpan di Script Properties, tidak di repo ini.
 
+## Menu Cashflow
+
+Menu **Cashflow** ada di alamat yang sama (`…/ar-aging-viewer/#cashflow`), tetapi datanya dari Apps Script **terpisah** (`apps-script/Cashflow.gs`) dan login pakai **akun Google**, bukan password AR.
+
+Isi menu:
+- **Ringkasan**: saldo hari ini, saldo terendah (normal dan aman), grafik uang masuk/keluar per hari (Sabtu, Minggu dan tanggal merah diarsir), proyeksi saldo, forecast vs aktual per minggu, dan cek data Treasury.
+- **Aktual**: filter bank, kelompok, unit dan tanggal; ringkasan per kelompok/kategori/bank/unit/tanggal; pindah buku antar rekening sendiri disembunyikan (bisa ditampilkan), plus daftar pindah buku tanpa pasangan.
+- **Forecast**: per minggu × pos dengan warna tingkat kepastian, saldo harian, cara hitung, dan event definite (tanpa nama).
+- **Input**: bayar event, koreksi omset, RF, bayar rutin, leasing, lain-lain. Simpan langsung tampil "Tersimpan" lalu dikirim ke sheet di belakang layar; kalau gagal ditandai merah dan data tetap ada di perangkat untuk dikirim ulang.
+
+Cara hitung forecast (6 minggu setelah data aktual terakhir):
+- Omset: revenue aktual kemarin (tanpa event) × faktor per unit (Config), lalu forecast Forecast Monitoring × koreksi per unit (aktual 14 hari ÷ forecast 14 hari). Masuk H+Jeda_Hari (Config).
+- AR / transfer dan tarik tunai: rata-rata per hari kerja 4 minggu terakhir, ditaruh di hari kerja (tingkat kepastian rendah untuk AR).
+- Deposit event: 50% nilai event definite, 7 hari sebelum acara, dikurangi pembayaran yang diisi (ubah lewat Config `Deposit_Persen`, `Deposit_Hari_Sebelum`).
+- Pinjaman dari Jadwal_Pinjaman; RF, gaji, pajak, leasing, lain-lain dari tab Input_*.
+- Saldo "aman" tidak memasukkan uang masuk yang belum pasti (AR, deposit).
+
+### Setup Apps Script Cashflow
+1. Login sebagai **pemilik** Sheet Cashflow dan Forecast Monitoring, buka script.google.com > New project, beri nama "Cashflow API".
+2. Tempel isi `apps-script/Cashflow.gs`.
+3. Project Settings > Script Properties: `GOOGLE_CLIENT_ID` (Client ID yang sama dengan FMD), `CF_SHEET_ID`, `FM_SHEET_ID`.
+4. Jalankan `setupSekali` sekali (layar izin muncul, lalu cek log). `ujiForecast` untuk melihat ringkasan forecast di log.
+5. Deploy > New deployment > Web app: Execute as **Me**, Who has access **Anyone**. Salin URL `/exec` ke `CF_API_URL` di `cashflow.js`.
+6. Isi tab **Pengguna**: Email, Peran (`Lihat` / `Input` / `Admin`), Lihat_Saldo (`Ya`/`Tidak`), Aktif (`Ya`).
+
+Sheet tidak perlu dibagikan ke siapa pun. Yang tidak pernah dikirim ke browser: kolom Catatan, nama event, Event_Key, nomor/nama sheet rekening, keterangan transaksi.
+
 ## Ganti password
 
 Cukup ubah `ACCESS_KEY` di Script Properties. Tidak perlu deploy ulang dan tidak perlu
