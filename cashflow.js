@@ -56,6 +56,7 @@
       rfTitle: 'RF breakdown', rfNote: 'Items based on revenue follow the previous month\'s revenue. Fixed items use November RF levels. An RF total typed in Input replaces the RF items of that batch.',
       rfBatch: 'RF {k} · {d}', rfFixed: 'Fixed', rfPct: '{p}% of {m} revenue', rfInput: 'From Input', colItem: 'Item', colBasis: 'Basis',
       rfRev: '{m} revenue {v}: actual to {d} {a} + forecast {f}', rfKind_rf: 'RF', rfKind_pajak: 'Tax', rfKind_rutin: 'Routine',
+      kTitle: 'Contributions', kNote: 'Calculated from each unit\'s total revenue in the period (actual, then forecast) x rate x (1 + VAT), per tab Aturan_Kontribusi. A number typed in Jadwal_Rutin replaces the calculation.', colPeriod: 'Period', colRev: 'Revenue', kAuto: 'calculated', kManual: 'typed in schedule', kFcPart: 'incl. forecast {f}',
       m_tent: 'Tentative events in the next 6 weeks worth {v} are not counted yet.',
       evTitle: 'Upcoming definite events', evNote: 'Names are not shown. Enter deposits received in Input > Event payment.', colPax: 'Pax', colVal: 'Value', colPaid: 'Paid', colStatus: 'Status',
       inTitle: 'Add data', inNote: 'Saved at once on this device, then sent to the sheet in the background.', inReadOnly: 'Your role can view data only. Ask the admin for Input access.',
@@ -109,6 +110,7 @@
       rfTitle: 'Rincian RF', rfNote: 'Pos berbasis revenue mengikuti revenue bulan sebelumnya. Pos tetap memakai level RF November. Total RF yang diisi di Input menggantikan pos RF di batch itu.',
       rfBatch: 'RF ke-{k} · {d}', rfFixed: 'Tetap', rfPct: '{p}% revenue {m}', rfInput: 'Dari Input', colItem: 'Pos', colBasis: 'Dasar',
       rfRev: 'Revenue {m} {v}: aktual s.d. {d} {a} + forecast {f}', rfKind_rf: 'RF', rfKind_pajak: 'Pajak', rfKind_rutin: 'Rutin',
+      kTitle: 'Kontribusi', kNote: 'Dihitung dari total revenue unit pada periodenya (aktual, lalu forecast) x tarif x (1 + PPN), sesuai tab Aturan_Kontribusi. Angka yang diisi di Jadwal_Rutin menggantikan hitungan.', colPeriod: 'Periode', colRev: 'Revenue', kAuto: 'dihitung', kManual: 'diisi di jadwal', kFcPart: 'termasuk forecast {f}',
       m_tent: 'Event tentative 6 minggu ke depan senilai {v} belum dihitung.',
       evTitle: 'Event definite yang akan datang', evNote: 'Nama tidak ditampilkan. Isi deposit yang sudah masuk di Input > Bayar event.', colPax: 'Pax', colVal: 'Nilai', colPaid: 'Dibayar', colStatus: 'Status',
       inTitle: 'Tambah data', inNote: 'Langsung tersimpan di perangkat ini, lalu dikirim ke sheet di belakang layar.', inReadOnly: 'Peran Anda hanya bisa melihat. Minta admin memberi akses Input.',
@@ -614,6 +616,18 @@
       </tbody></table></div>${revs}</div>`;
   }
 
+  function kontribusiCard(d) {
+    const rows = d.kontribusiDetail || [];
+    if (!rows.length) return '';
+    return `<div class="card"><div class="card-title">${esc(t('kTitle'))}</div><div class="card-note" style="margin-bottom:8px">${esc(t('kNote'))}</div>
+      <div class="table-wrap cf-scroll"><table><thead><tr><th>${esc(t('colDate'))}</th><th>${esc(t('colItem'))}</th><th>${esc(t('colPeriod'))}</th><th class="r">${esc(t('colRev'))}</th><th class="r">${esc(t('colVal'))}</th></tr></thead><tbody>
+      ${rows.map(r => `<tr><td>${esc(dLong(r[0]))}</td><td>${esc(r[1])} <span class="muted">· ${esc(t(r[7] === 'manual' ? 'kManual' : 'kAuto'))}</span></td>
+        <td>${r[2] ? esc(dShort(r[2]) + ' – ' + dShort(r[3])) : '—'}</td>
+        <td class="r">${r[7] === 'manual' && !r[4] && !r[5] ? '—' : money(r[4] + r[5]) + (r[5] ? ` <span class="muted">${esc(t('kFcPart', { f: fmtShort(r[5]) }))}</span>` : '')}</td>
+        <td class="r">${money(r[6])}</td></tr>`).join('')}
+      </tbody></table></div></div>`;
+  }
+
   function renderForecast(body) {
     const d = S.data;
     const weeks = []; for (let w = mondayOf(d.start); w <= d.end; w = addDays(w, 7)) weeks.push(w);
@@ -647,6 +661,7 @@
         ${d.bal.map(r => { const bad = v => v < 0 || (d.batasAman != null && v < d.batasAman); return `<tr class="${isOff(d, r[0]) ? 'cf-off' : ''}"><td>${esc(dLong(r[0]))}</td><td class="r">${moneyOrDash(r[2])}</td><td class="r">${moneyOrDash(r[3])}</td><td class="r${bad(r[4]) ? ' cf-neg' : ''}">${money(r[4])}</td><td class="r${bad(r[5]) ? ' cf-neg' : ''}">${money(r[5])}</td></tr>`; }).join('')}
       </tbody></table></div></div>` : ''}
       ${rfCard(d)}
+      ${kontribusiCard(d)}
       <div class="grid-2">
         <div class="card"><div class="card-title">${esc(t('mTitle'))}</div>
           <div class="list-row">${esc(t('m_omset', { jeda: m.jeda || 1 }))}</div>
