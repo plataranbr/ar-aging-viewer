@@ -760,6 +760,18 @@ function computeBundle_(raw, opt) {
       if (man) man.used = true;
       if (d < start) continue;
       const rv = revUnit(k.unit, pStart, pEnd2);
+      if (!man && k.tglPpn) {
+        // PPN dibayar terpisah dari nilai kontribusi (mis. PLS: kontribusi tgl 9, PPN tgl 14 bulan yang sama).
+        const base = (rv.act + rv.fc) * k.persen, ppnV = base * k.ppn;
+        const dP = tglDi(payM, k.tglPpn);
+        if (base > 0) addFc(d, 'rutin', base, 1);
+        kontribusiDetail.push([d, k.pos, pStart, pEnd2, Math.round(rv.act), Math.round(rv.fc), Math.round(base), 'auto']);
+        if (ppnV > 0 && dP >= start && dP <= end) {
+          addFc(dP, 'rutin', ppnV, 1);
+          kontribusiDetail.push([dP, k.pos + ' (PPN)', pStart, pEnd2, Math.round(rv.act), Math.round(rv.fc), Math.round(ppnV), 'auto']);
+        }
+        continue;
+      }
       const v = man ? man.v : (rv.act + rv.fc) * k.persen * (1 + k.ppn);
       if (v > 0) addFc(d, 'rutin', v, 1);
       kontribusiDetail.push([d, k.pos, pStart, pEnd2, Math.round(rv.act), Math.round(rv.fc), Math.round(v), man ? 'manual' : 'auto']);
@@ -986,7 +998,8 @@ function jadwalRows_(R, tz) {
   }
   return out;
 }
-/** Tab Aturan_Kontribusi: Pos | Unit | Persen | PPN | Bulan_Per_Periode | Tgl_Bayar | Jeda_Bulan | Periode_Terakhir_Sampai | Rekening | Aktif | Catatan */
+/** Tab Aturan_Kontribusi: Pos | Unit | Persen | PPN | Bulan_Per_Periode | Tgl_Bayar | Tgl_Bayar_PPN | Jeda_Bulan | Periode_Terakhir_Sampai | Rekening | Aktif | Catatan.
+ *  Tgl_Bayar_PPN kosong = PPN dibayar bersama kontribusi; diisi = PPN dibayar terpisah pada tanggal itu di bulan bayar yang sama. */
 function kontribusiRows_(R, tz) {
   if (!R || R.length < 2) return [];
   const I = headerIdx_(R[0]);
@@ -999,7 +1012,8 @@ function kontribusiRows_(R, tz) {
     const lastEnd = isoDate_(r[I.Periode_Terakhir_Sampai], tz); if (!lastEnd) continue;
     out.push({ pos: pos, unit: unitOf_(r[I.Unit]), persen: pct_(r[I.Persen]), ppn: pct_(r[I.PPN]),
       bulan: Math.max(1, Number(num_(r[I.Bulan_Per_Periode])) || 1), tgl: Number(num_(r[I.Tgl_Bayar])) || 1,
-      jeda: Number(num_(r[I.Jeda_Bulan])) || 0, lastEnd: lastEnd });
+      jeda: Number(num_(r[I.Jeda_Bulan])) || 0, lastEnd: lastEnd,
+      tglPpn: I.Tgl_Bayar_PPN != null ? Number(num_(r[I.Tgl_Bayar_PPN])) || 0 : 0 });
   }
   return out;
 }
