@@ -56,7 +56,7 @@
       rfTitle: 'RF breakdown', rfNote: 'Items based on revenue follow the previous month\'s revenue. Fixed items use November RF levels. An RF total typed in Input replaces the RF items of that batch.',
       rfBatch: 'RF {k} · {d}', rfFixed: 'Fixed', rfPct: '{p}% of {m} revenue', rfInput: 'From Input', colItem: 'Item', colBasis: 'Basis',
       rfRev: '{m} revenue {v}: actual to {d} {a} + forecast {f}', rfKind_rf: 'RF', rfKind_pajak: 'Tax', rfKind_rutin: 'Routine',
-      kTitle: 'Contributions', kNote: 'Calculated from each unit\'s total revenue in the period (actual, then forecast) x rate x (1 + VAT), per tab Aturan_Kontribusi. A number typed in Jadwal_Rutin replaces the calculation.', colPeriod: 'Period', colRev: 'Revenue', kAuto: 'calculated', kManual: 'typed in schedule', kFcPart: 'incl. forecast {f}',
+      rfSched: 'From Jadwal_Rutin', kTitle: 'Contributions', kNote: 'Calculated from each unit\'s total revenue in the period (actual, then forecast) x rate x (1 + VAT), per tab Aturan_Kontribusi. A number typed in Jadwal_Rutin replaces the calculation.', colPeriod: 'Period', colRev: 'Revenue', kAuto: 'calculated', kManual: 'typed in schedule', kFcPart: 'incl. forecast {f}',
       m_tent: 'Tentative events in the next 6 weeks worth {v} are not counted yet.',
       evTitle: 'Upcoming definite events', evNote: 'Names are not shown. Enter deposits received in Input > Event payment.', colPax: 'Pax', colVal: 'Value', colPaid: 'Paid', colStatus: 'Status',
       inTitle: 'Add data', inNote: 'Saved at once on this device, then sent to the sheet in the background.', inReadOnly: 'Your role can view data only. Ask the admin for Input access.',
@@ -110,7 +110,7 @@
       rfTitle: 'Rincian RF', rfNote: 'Pos berbasis revenue mengikuti revenue bulan sebelumnya. Pos tetap memakai level RF November. Total RF yang diisi di Input menggantikan pos RF di batch itu.',
       rfBatch: 'RF ke-{k} · {d}', rfFixed: 'Tetap', rfPct: '{p}% revenue {m}', rfInput: 'Dari Input', colItem: 'Pos', colBasis: 'Dasar',
       rfRev: 'Revenue {m} {v}: aktual s.d. {d} {a} + forecast {f}', rfKind_rf: 'RF', rfKind_pajak: 'Pajak', rfKind_rutin: 'Rutin',
-      kTitle: 'Kontribusi', kNote: 'Dihitung dari total revenue unit pada periodenya (aktual, lalu forecast) x tarif x (1 + PPN), sesuai tab Aturan_Kontribusi. Angka yang diisi di Jadwal_Rutin menggantikan hitungan.', colPeriod: 'Periode', colRev: 'Revenue', kAuto: 'dihitung', kManual: 'diisi di jadwal', kFcPart: 'termasuk forecast {f}',
+      rfSched: 'Dari Jadwal_Rutin', kTitle: 'Kontribusi', kNote: 'Dihitung dari total revenue unit pada periodenya (aktual, lalu forecast) x tarif x (1 + PPN), sesuai tab Aturan_Kontribusi. Angka yang diisi di Jadwal_Rutin menggantikan hitungan.', colPeriod: 'Periode', colRev: 'Revenue', kAuto: 'dihitung', kManual: 'diisi di jadwal', kFcPart: 'termasuk forecast {f}',
       m_tent: 'Event tentative 6 minggu ke depan senilai {v} belum dihitung.',
       evTitle: 'Event definite yang akan datang', evNote: 'Nama tidak ditampilkan. Isi deposit yang sudah masuk di Input > Bayar event.', colPax: 'Pax', colVal: 'Nilai', colPaid: 'Dibayar', colStatus: 'Status',
       inTitle: 'Tambah data', inNote: 'Langsung tersimpan di perangkat ini, lalu dikirim ke sheet di belakang layar.', inReadOnly: 'Peran Anda hanya bisa melihat. Minta admin memberi akses Input.',
@@ -606,7 +606,7 @@
     const mon = m => MONTHS[lang][Number(String(m).slice(5, 7)) - 1] + ' ' + String(m).slice(0, 4);
     const batches = []; const by = {};
     rows.forEach(r => { const k = r[0] + '|' + r[1]; if (!by[k]) { by[k] = []; batches.push(k); } by[k].push(r); });
-    const basis = r => r[5] === 'pct' ? t('rfPct', { p: (Math.round(r[6] * 10000) / 100).toLocaleString(lang === 'id' ? 'id-ID' : 'en-US'), m: mon(r[7]) }) : r[5] === 'input' ? t('rfInput') : t('rfFixed');
+    const basis = r => r[5] === 'pct' ? t('rfPct', { p: (Math.round(r[6] * 10000) / 100).toLocaleString(lang === 'id' ? 'id-ID' : 'en-US'), m: mon(r[7]) }) : r[5] === 'input' ? t('rfInput') : r[5] === 'jadwal' ? t('rfSched') : t('rfFixed');
     const revs = Object.keys(d.revBasis || {}).sort().map(m => { const b = d.revBasis[m]; return `<div class="list-row">${esc(t('rfRev', { m: mon(m), v: fmtShort(b.total), d: dShort(b.actTo), a: fmtShort(b.act), f: fmtShort(b.fc) }))}</div>`; }).join('');
     return `<div class="card"><div class="card-title">${esc(t('rfTitle'))}</div><div class="card-note" style="margin-bottom:8px">${esc(t('rfNote'))}</div>
       <div class="table-wrap cf-scroll"><table><thead><tr><th>${esc(t('colItem'))}</th><th>${esc(t('colBasis'))}</th><th class="r">${esc(t('colVal'))}</th></tr></thead><tbody>

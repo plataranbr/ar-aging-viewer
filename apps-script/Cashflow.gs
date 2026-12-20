@@ -655,10 +655,12 @@ function computeBundle_(raw, opt) {
   const fromClaude = r => /^claude/i.test(String(r.Diinput_Oleh || '').trim());
   const rfLatest = latestRows_(raw.inputs.Input_RF, r => monthStr_(r.Bulan, tz) + '|' + String(r.RF_Ke));
   const rfDetail = [], revBasis = {};
+  const ovr = {};
+  // Sewa di Jadwal_Rutin menggantikan pos sewa di RF_Pos (supaya tidak dihitung dua kali).
+  const jadwalSewa = jadwalRows_(raw.jadwal, tz).some(r => /sewa|rent/.test(r.jenis));
   if (!rfSplit) {
     rfLatest.forEach(r => addFc(isoDate_(r.Tanggal, tz), 'rf', num_(r.Total), String(r.Status) === 'Final' ? 0 : 1));
   } else {
-    const ovr = {};
     rfLatest.forEach(r => { if (!fromClaude(r)) ovr[monthStr_(r.Bulan, tz) + '|' + String(r.RF_Ke)] = r; });
     // Revenue bulan m: aktual (Revenue_Master) + forecast reguler x koreksi + event pasti untuk hari setelah data aktual terakhir.
     const revLast = fm.revLast || asOf;
@@ -682,6 +684,7 @@ function computeBundle_(raw, opt) {
         const dDef = kerjaMundur(k === 1 ? m + '-10' : k === 2 ? m + '-20' : last);
         rfPos.filter(p => p.ke === k).forEach(p => {
           if (ov && p.fcPos === 'rf') return;
+          if (jadwalSewa && /sewa|rent/i.test(p.pos)) return;
           const v = p.dasar === 'pct' ? p.nilai * revOf(prevM) : p.nilai;
           const d = p.fcPos === 'rf' && ov ? isoDate_(ov.Tanggal, tz) || dDef : dDef;
           if (!(v > 0) || d < start || d > end) return;
@@ -706,17 +709,30 @@ function computeBundle_(raw, opt) {
   //     kecuali baris berjenis Kontribusi: kosong = dihitung otomatis dari Aturan_Kontribusi, angka = menggantikan hitungan.
   const jadwal = jadwalRows_(raw.jadwal, tz);
   const tglDi = (m, tgl) => kerjaMundur(addMonths_(m + '-01', 0).slice(0, 8) + pad2_(Math.min(Math.max(1, tgl || 1), Number(addDays_(addMonths_(m + '-01', 1), -1).slice(8, 10)))));
-  const jPos = j => /gaji|payroll/.test(j) ? 'gaji' : /leasing/.test(j) ? 'leasing' : /pajak|tax/.test(j) ? 'pajak' : 'rutin';
-  const manualK = {};
+  const jPos = j => /gaji|payroll/.test(j) ? 'gaji' : /leasing/.test(j) ? 'leasing' : /pajak|tax/.test(j) ? 'pajak' : /sewa|rent/.test(j) ? 'rf' : 'rutin';
+  const manualK = {}, akhirK = {};
   jadwal.forEach(r => {
     const isK = /kontribusi/.test(r.jenis);
+    const isSewa = /sewa|rent/.test(r.jenis);
+    if (isK && r.akhir) akhirK[r.pos.toLowerCase()] = r.akhir;
     Object.keys(r.bulan).forEach(m => {
       const v = r.bulan[m]; if (v == null) return;
+      if (r.akhir && m > r.akhir) return; // lewat Periode_Berakhir
       if (isK) { manualK[r.pos.toLowerCase() + '|' + m] = { v: v, d: tglDi(m, r.tgl), used: false }; return; }
       const d = tglDi(m, r.tgl);
-      if (v > 0 && d >= start && d <= end) addFc(d, jPos(r.jenis), v, /leasing/.test(r.jenis) ? 0 : 1);
+      if (!(v > 0) || d < start || d > end) return;
+      if (isSewa) {
+        // Sewa dibayar lewat RF: hanya dipakai bila RF dihitung per pos (RF_Pos), dan tidak bila total RF batch itu diisi di Input_RF.
+        const ke = r.tgl <= 15 ? 1 : r.tgl <= 25 ? 2 : 3;
+        if (!rfSplit || ovr[m + '|' + ke]) return;
+        addFc(d, 'rf', v, 1);
+        rfDetail.push([d, ke, r.pos, 'rf', Math.round(v), 'jadwal', null, '']);
+        return;
+      }
+      addFc(d, jPos(r.jenis), v, /leasing/.test(r.jenis) ? 0 : 1);
     });
   });
+  rfDetail.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : b[4] - a[4]));
   // Kontribusi otomatis: Persen x (1 + PPN) x total revenue unit (aktual Revenue_Master, lalu forecast reguler x koreksi + event pasti).
   const kontribusiDetail = [];
   const revLastK = fm.revLast || asOf;
@@ -735,6 +751,8 @@ function computeBundle_(raw, opt) {
       const pStart = addDays_(pEnd, 1);
       const pEnd2 = addDays_(addMonths_(pStart, k.bulan), -1);
       const payM = addMonths_(pEnd2.slice(0, 7) + '-01', k.jeda).slice(0, 7);
+      const akh = akhirK[k.pos.toLowerCase()];
+      if (akh && payM > akh) break;
       const man = manualK[k.pos.toLowerCase() + '|' + payM];
       const d = man ? man.d : tglDi(payM, k.tgl);
       pEnd = pEnd2;
@@ -941,7 +959,7 @@ function rfPosRows_(R) {
   return out;
 }
 
-/** Tab Jadwal_Rutin: Jenis | Pos | Tgl | Rekening | <bulan...> | Catatan. Judul bulan boleh "Jan 2027", "2027-01" atau tanggal. */
+/** Tab Jadwal_Rutin: Jenis | Pos | Tgl | Rekening | Periode_Berakhir | <bulan...> | Catatan. Periode_Berakhir kosong = terus berjalan. Judul bulan boleh "Jan 2027", "2027-01" atau tanggal. */
 const BULAN_ID_ = { jan: 1, feb: 2, mar: 3, apr: 4, mei: 5, may: 5, jun: 6, jul: 7, agu: 8, ags: 8, aug: 8, sep: 9, okt: 10, oct: 10, nov: 11, des: 12, dec: 12 };
 function bulanJudul_(h, tz) {
   if (Object.prototype.toString.call(h) === '[object Date]') return monthStr_(h, tz);
@@ -962,7 +980,9 @@ function jadwalRows_(R, tz) {
     const pos = String(r[I.Pos] || '').trim(); if (!pos) continue;
     const bulan = {};
     cols.forEach(([c, m]) => { const v = r[c]; if (v === '' || v == null) return; bulan[m] = num_(v); });
-    out.push({ jenis: String(r[I.Jenis] || '').trim().toLowerCase(), pos: pos, tgl: Number(num_(r[I.Tgl])) || 1, bulan: bulan });
+    const pb = I.Periode_Berakhir != null ? r[I.Periode_Berakhir] : '';
+    const akhir = pb === '' || pb == null ? '' : (monthStr_(pb, tz) || bulanJudul_(pb, tz));
+    out.push({ jenis: String(r[I.Jenis] || '').trim().toLowerCase(), pos: pos, tgl: Number(num_(r[I.Tgl])) || 1, bulan: bulan, akhir: akhir });
   }
   return out;
 }
