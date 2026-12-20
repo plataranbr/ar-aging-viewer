@@ -676,6 +676,24 @@ function computeBundle_(raw, opt) {
       revBasis[m] = { act: Math.round(act), fc: Math.round(fcv), total: Math.round(act + fcv), actTo: revLast < mEnd ? revLast : mEnd };
       return act + fcv;
     };
+    // Dasar "Aktual": nilai batch yang sama di bulan terakhir yang datanya sudah lengkap (keluar - masuk Kelompok itu).
+    // Jendela batch: RF ke-1 tgl 1-15, ke-2 tgl 16-25, ke-3 tgl 26-akhir bulan. Belum ada aktual -> kolom Nilai.
+    const winOf = (mm, k) => { const e = addDays_(addMonths_(mm + '-01', 1), -1); return k === 1 ? [mm + '-01', mm + '-15'] : k === 2 ? [mm + '-16', mm + '-25'] : [mm + '-26', e]; };
+    const aktualCache = {};
+    const aktualOf = (kel, m, k) => {
+      const key = kel + '|' + m + '|' + k;
+      if (aktualCache[key]) return aktualCache[key];
+      let res = null;
+      for (let j = 1; j <= 24 && !res; j++) {
+        const mm = addMonths_(m + '-01', -j).slice(0, 7);
+        const [a, b] = winOf(mm, k);
+        if (b > asOf) continue;
+        let v = 0, n = 0;
+        rows.forEach(x => { if (x.kel === kel && x.d >= a && x.d <= b) { v += x.out - x.inn; n++; } });
+        if (n) res = { v: Math.max(0, v), m: mm };
+      }
+      return (aktualCache[key] = res || { v: null, m: '' });
+    };
     for (let m = start.slice(0, 7); m <= end.slice(0, 7); m = addMonths_(m + '-01', 1).slice(0, 7)) {
       const last = addDays_(addMonths_(m + '-01', 1), -1);
       const prevM = addMonths_(m + '-01', -1).slice(0, 7);
@@ -685,11 +703,13 @@ function computeBundle_(raw, opt) {
         rfPos.filter(p => p.ke === k).forEach(p => {
           if (ov && p.fcPos === 'rf') return;
           if (jadwalSewa && /sewa|rent/i.test(p.pos)) return;
-          const v = p.dasar === 'pct' ? p.nilai * revOf(prevM) : p.nilai;
+          const ak = p.dasar === 'aktual' ? aktualOf(p.kel, m, k) : null;
+          const v = p.dasar === 'pct' ? p.nilai * revOf(prevM) : ak ? (ak.v != null ? ak.v : p.nilai) : p.nilai;
           const d = p.fcPos === 'rf' && ov ? isoDate_(ov.Tanggal, tz) || dDef : dDef;
           if (!(v > 0) || d < start || d > end) return;
           addFc(d, p.fcPos, v, 1);
-          rfDetail.push([d, k, p.pos, p.fcPos, Math.round(v), p.dasar, p.dasar === 'pct' ? p.nilai : null, p.dasar === 'pct' ? prevM : '']);
+          const basis = ak ? (ak.v != null ? 'aktual' : 'tetap') : p.dasar;
+          rfDetail.push([d, k, p.pos, p.fcPos, Math.round(v), basis, p.dasar === 'pct' ? p.nilai : null, p.dasar === 'pct' ? prevM : ak && ak.v != null ? ak.m : '']);
         });
         if (ov) {
           const d = isoDate_(ov.Tanggal, tz) || dDef;
@@ -963,10 +983,13 @@ function rfPosRows_(R) {
     const ke = Number(r[I.RF_Ke]); if ([1, 2, 3].indexOf(ke) < 0) continue;
     const j = String(r[I.Jenis] || '').trim().toLowerCase();
     const fcPos = /pajak|tax/.test(j) ? 'pajak' : /rutin|bpjs|asuransi/.test(j) ? 'rutin' : 'rf';
-    const dasar = /persen|%|revenue|omset/i.test(String(r[I.Dasar] || '')) ? 'pct' : 'tetap';
+    const ds = String(r[I.Dasar] || '');
+    const dasar = /aktual|actual/i.test(ds) ? 'aktual' : /persen|%|revenue|omset/i.test(ds) ? 'pct' : 'tetap';
     const nilai = dasar === 'pct' ? pct_(r[I.Nilai]) : num_(r[I.Nilai]);
-    if (!(nilai > 0)) continue;
-    out.push({ pos: pos, fcPos: fcPos, ke: ke, dasar: dasar, nilai: nilai });
+    const kel = I.Kelompok_Aktual != null ? String(r[I.Kelompok_Aktual] || '').trim() : '';
+    if (dasar === 'aktual' && !kel) continue;
+    if (dasar !== 'aktual' && !(nilai > 0)) continue;
+    out.push({ pos: pos, fcPos: fcPos, ke: ke, dasar: dasar, nilai: nilai, kel: kel });
   }
   return out;
 }
