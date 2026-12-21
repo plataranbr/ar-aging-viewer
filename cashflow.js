@@ -52,6 +52,11 @@
       m_tarik: 'Cash withdrawal: average per working day over the last 4 weeks ({v}).',
       m_dep: 'Event deposits: {p}% of each definite event, {h} days before the event, minus payments entered in Input.',
       m_sched: 'Loans from the loan schedule. RF, payroll, tax and leasing from Input.',
+      m_schedSplit: 'Loans from the loan schedule. RF (10th, 20th, month end) per item from the RF_Pos tab; payroll and leasing from Input.',
+      rfTitle: 'RF breakdown', rfNote: 'Items based on revenue follow the previous month\'s revenue. Fixed items use November RF levels. An RF total typed in Input replaces the RF items of that batch.',
+      rfBatch: 'RF {k} · {d}', rfFixed: 'Fixed', rfPct: '{p}% of {m} revenue', rfInput: 'From Input', colItem: 'Item', colBasis: 'Basis',
+      rfRev: '{m} revenue {v}: actual to {d} {a} + forecast {f}', rfKind_rf: 'RF', rfKind_pajak: 'Tax', rfKind_rutin: 'Routine',
+      rfSched: 'From Jadwal_Rutin', rfAct: 'Actual {m}', kTitle: 'Contributions', kNote: 'Calculated from each unit\'s total revenue in the period (actual, then forecast) x rate x (1 + VAT), per tab Aturan_Kontribusi. A number typed in Jadwal_Rutin replaces the calculation.', colPeriod: 'Period', colRev: 'Revenue', kAuto: 'calculated', kManual: 'typed in schedule', kFcPart: 'incl. forecast {f}',
       m_tent: 'Tentative events in the next 6 weeks worth {v} are not counted yet.',
       evTitle: 'Upcoming definite events', evNote: 'Names are not shown. Enter deposits received in Input > Event payment.', colPax: 'Pax', colVal: 'Value', colPaid: 'Paid', colStatus: 'Status',
       inTitle: 'Add data', inNote: 'Saved at once on this device, then sent to the sheet in the background.', inReadOnly: 'Your role can view data only. Ask the admin for Input access.',
@@ -101,6 +106,11 @@
       m_tarik: 'Tarik tunai: rata-rata per hari kerja 4 minggu terakhir ({v}).',
       m_dep: 'Deposit event: {p}% dari tiap event definite, {h} hari sebelum acara, dikurangi pembayaran yang diisi di Input.',
       m_sched: 'Pinjaman dari jadwal pinjaman. RF, gaji, pajak dan leasing dari Input.',
+      m_schedSplit: 'Pinjaman dari jadwal pinjaman. RF (tgl 10, 20, akhir bulan) per pos dari tab RF_Pos; gaji dan leasing dari Input.',
+      rfTitle: 'Rincian RF', rfNote: 'Pos berbasis revenue mengikuti revenue bulan sebelumnya. Pos tetap memakai level RF November. Total RF yang diisi di Input menggantikan pos RF di batch itu.',
+      rfBatch: 'RF ke-{k} · {d}', rfFixed: 'Tetap', rfPct: '{p}% revenue {m}', rfInput: 'Dari Input', colItem: 'Pos', colBasis: 'Dasar',
+      rfRev: 'Revenue {m} {v}: aktual s.d. {d} {a} + forecast {f}', rfKind_rf: 'RF', rfKind_pajak: 'Pajak', rfKind_rutin: 'Rutin',
+      rfSched: 'Dari Jadwal_Rutin', rfAct: 'Aktual {m}', kTitle: 'Kontribusi', kNote: 'Dihitung dari total revenue unit pada periodenya (aktual, lalu forecast) x tarif x (1 + PPN), sesuai tab Aturan_Kontribusi. Angka yang diisi di Jadwal_Rutin menggantikan hitungan.', colPeriod: 'Periode', colRev: 'Revenue', kAuto: 'dihitung', kManual: 'diisi di jadwal', kFcPart: 'termasuk forecast {f}',
       m_tent: 'Event tentative 6 minggu ke depan senilai {v} belum dihitung.',
       evTitle: 'Event definite yang akan datang', evNote: 'Nama tidak ditampilkan. Isi deposit yang sudah masuk di Input > Bayar event.', colPax: 'Pax', colVal: 'Nilai', colPaid: 'Dibayar', colStatus: 'Status',
       inTitle: 'Tambah data', inNote: 'Langsung tersimpan di perangkat ini, lalu dikirim ke sheet di belakang layar.', inReadOnly: 'Peran Anda hanya bisa melihat. Minta admin memberi akses Input.',
@@ -590,6 +600,34 @@
 
   // ─── FORECAST ──────────────────────────────────────────────────────────────
   function mondayOf(iso) { const w = dow(iso); return addDays(iso, w === 0 ? -6 : 1 - w); }
+  function rfCard(d) {
+    const rows = d.rfSplit ? (d.rfDetail || []) : [];
+    if (!rows.length) return '';
+    const mon = m => MONTHS[lang][Number(String(m).slice(5, 7)) - 1] + ' ' + String(m).slice(0, 4);
+    const batches = []; const by = {};
+    rows.forEach(r => { const k = r[0] + '|' + r[1]; if (!by[k]) { by[k] = []; batches.push(k); } by[k].push(r); });
+    const basis = r => r[5] === 'pct' ? t('rfPct', { p: (Math.round(r[6] * 10000) / 100).toLocaleString(lang === 'id' ? 'id-ID' : 'en-US'), m: mon(r[7]) }) : r[5] === 'input' ? t('rfInput') : r[5] === 'jadwal' ? t('rfSched') : r[5] === 'aktual' ? t('rfAct', { m: mon(r[7]) }) : t('rfFixed');
+    const revs = Object.keys(d.revBasis || {}).sort().map(m => { const b = d.revBasis[m]; return `<div class="list-row">${esc(t('rfRev', { m: mon(m), v: fmtShort(b.total), d: dShort(b.actTo), a: fmtShort(b.act), f: fmtShort(b.fc) }))}</div>`; }).join('');
+    return `<div class="card"><div class="card-title">${esc(t('rfTitle'))}</div><div class="card-note" style="margin-bottom:8px">${esc(t('rfNote'))}</div>
+      <div class="table-wrap cf-scroll"><table><thead><tr><th>${esc(t('colItem'))}</th><th>${esc(t('colBasis'))}</th><th class="r">${esc(t('colVal'))}</th></tr></thead><tbody>
+      ${batches.map(k => { const rs = by[k]; const [dd, ke] = k.split('|'); const tot = rs.reduce((a, r) => a + r[4], 0);
+        return `<tr class="cf-sec"><td colspan="2">${esc(t('rfBatch', { k: ke, d: dLong(dd) }))}</td><td class="r">${money(tot)}</td></tr>` +
+          rs.map(r => `<tr><td>${esc(r[2])} <span class="muted">· ${esc(t('rfKind_' + r[3]))}</span></td><td>${esc(basis(r))}</td><td class="r">${money(r[4])}</td></tr>`).join(''); }).join('')}
+      </tbody></table></div>${revs}</div>`;
+  }
+
+  function kontribusiCard(d) {
+    const rows = d.kontribusiDetail || [];
+    if (!rows.length) return '';
+    return `<div class="card"><div class="card-title">${esc(t('kTitle'))}</div><div class="card-note" style="margin-bottom:8px">${esc(t('kNote'))}</div>
+      <div class="table-wrap cf-scroll"><table><thead><tr><th>${esc(t('colDate'))}</th><th>${esc(t('colItem'))}</th><th>${esc(t('colPeriod'))}</th><th class="r">${esc(t('colRev'))}</th><th class="r">${esc(t('colVal'))}</th></tr></thead><tbody>
+      ${rows.map(r => `<tr><td>${esc(dLong(r[0]))}</td><td>${esc(r[1])} <span class="muted">· ${esc(t(r[7] === 'manual' ? 'kManual' : 'kAuto'))}</span></td>
+        <td>${r[2] ? esc(dShort(r[2]) + ' – ' + dShort(r[3])) : '—'}</td>
+        <td class="r">${r[7] === 'manual' && !r[4] && !r[5] ? '—' : money(r[4] + r[5]) + (r[5] ? ` <span class="muted">${esc(t('kFcPart', { f: fmtShort(r[5]) }))}</span>` : '')}</td>
+        <td class="r">${money(r[6])}</td></tr>`).join('')}
+      </tbody></table></div></div>`;
+  }
+
   function renderForecast(body) {
     const d = S.data;
     const weeks = []; for (let w = mondayOf(d.start); w <= d.end; w = addDays(w, 7)) weeks.push(w);
@@ -622,13 +660,15 @@
       ${d.bal && d.bal.length ? `<div class="card"><div class="card-title">${esc(t('fcDaily'))}</div><div class="table-wrap cf-scroll"><table><thead><tr><th>${esc(t('colDate'))}</th><th class="r">${esc(t('colIn'))}</th><th class="r">${esc(t('colOut'))}</th><th class="r">${esc(t('colClose'))}</th><th class="r">${esc(t('colSafe'))}</th></tr></thead><tbody>
         ${d.bal.map(r => { const bad = v => v < 0 || (d.batasAman != null && v < d.batasAman); return `<tr class="${isOff(d, r[0]) ? 'cf-off' : ''}"><td>${esc(dLong(r[0]))}</td><td class="r">${moneyOrDash(r[2])}</td><td class="r">${moneyOrDash(r[3])}</td><td class="r${bad(r[4]) ? ' cf-neg' : ''}">${money(r[4])}</td><td class="r${bad(r[5]) ? ' cf-neg' : ''}">${money(r[5])}</td></tr>`; }).join('')}
       </tbody></table></div></div>` : ''}
+      ${rfCard(d)}
+      ${kontribusiCard(d)}
       <div class="grid-2">
         <div class="card"><div class="card-title">${esc(t('mTitle'))}</div>
           <div class="list-row">${esc(t('m_omset', { jeda: m.jeda || 1 }))}</div>
           <div class="list-row">${esc(t('m_ar', { v: fmtShort(m.arPerHari || 0) }))}</div>
           <div class="list-row">${esc(t('m_tarik', { v: fmtShort(m.tarikPerHari || 0) }))}</div>
           <div class="list-row">${esc(t('m_dep', { p: Math.round((m.depPct || 0) * 100), h: m.depHari || 0 }))}</div>
-          <div class="list-row">${esc(t('m_sched'))}</div>
+          <div class="list-row">${esc(t(d.rfSplit ? 'm_schedSplit' : 'm_sched'))}</div>
           ${d.eventBelumPasti ? `<div class="list-row">${esc(t('m_tent', { v: fmtShort(d.eventBelumPasti) }))}</div>` : ''}
         </div>
         <div class="card"><div class="card-title">${esc(t('evTitle'))} <span class="badge">${evs.length}</span></div><div class="card-note" style="margin-bottom:8px">${esc(t('evNote'))}</div>

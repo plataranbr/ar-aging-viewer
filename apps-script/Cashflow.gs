@@ -48,7 +48,7 @@ const KEL_KE_POS = {
   'AR/transfer': 'ar', 'Event/deposit': 'deposit', 'Pinjaman': 'pinjaman', 'Leasing': 'leasing',
   'Bayar supplier': 'rf', 'Utilitas': 'rf', 'Pajak': 'pajak', 'Tarik tunai': 'tarik',
   'Investasi/aset': 'lain', 'Lain-lain': 'lain', 'Refund': 'lain', 'Biaya bank': 'lain',
-  'Belum dikategorikan': 'lain',
+  'Belum dikategorikan': 'lain', 'Kontribusi': 'rutin',
 };
 const KEL_PINDAH = 'Pindah antar rekening';
 
@@ -220,6 +220,9 @@ function buildBundle_(sess, body) {
     cek: readTab_(cf, 'Cek_Treasury'),
     kualitas: readTab_(cf, 'Kualitas_Data'),
     logTarik: readTab_(cf, 'Log_Tarik'),
+    rfPos: readTab_(cf, 'RF_Pos'),
+    jadwal: readTab_(cf, 'Jadwal_Rutin'),
+    kontribusi: readTab_(cf, 'Aturan_Kontribusi'),
     inputs: {},
     fm: fmBundle_(),
   };
@@ -232,7 +235,7 @@ function fmBundle_() {
   const p = PropertiesService.getScriptProperties().getProperties();
   let v = '';
   try { v = String(DriveApp.getFileById(p.FM_SHEET_ID).getLastUpdated().getTime()); } catch (e) { v = String(Date.now()); }
-  const key = 'fmb_' + v;
+  const key = 'fmb3_' + v;
   const hit = cacheGetBig_(key);
   if (hit) return JSON.parse(hit);
   const fm = fmSheet_();
@@ -423,11 +426,11 @@ function validateRow_(spec, row, ctx) {
 
 /** Ringkas data Forecast Monitoring. Nama_Event & Event_Key tidak ikut keluar (hanya peta id -> key untuk server). */
 function summarizeFm_(rm, fo, ep, tz, hash) {
-  const out = { rev: {}, revLast: '', fo: {}, foSnap: '', events: [], evKeys: {} };
+  const out = { rev: {}, trev: {}, revLast: '', revMonth: {}, fo: {}, foSnap: '', events: [], evKeys: {} };
   // Revenue aktual reguler = Total_Revenue_FB - Event, per unit per tanggal; simpan 70 hari terakhir saja.
   if (rm.length > 1) {
     const I = headerIdx_(rm[0]);
-    const all = {};
+    const all = {}, allT = {};
     let last = '';
     for (let i = 1; i < rm.length; i++) {
       const r = rm[i];
@@ -435,11 +438,19 @@ function summarizeFm_(rm, fo, ep, tz, hash) {
       const u = unitOf_(r[I.Unit]);
       const v = num_(r[I.Total_Revenue_FB]) - num_(r[I.Event]);
       (all[u] = all[u] || {})[d] = (all[u][d] || 0) + v;
+      // Total revenue per bulan (termasuk event) untuk pos RF yang dihitung dari revenue (PB1, bahan F&B)
+      const tr = I.Total_Revenue != null ? num_(r[I.Total_Revenue]) : num_(r[I.Total_Revenue_FB]);
+      out.revMonth[d.slice(0, 7)] = (out.revMonth[d.slice(0, 7)] || 0) + tr;
+      (allT[u] = allT[u] || {})[d] = (allT[u][d] || 0) + tr;
       if (d > last) last = d;
     }
     const from = last ? addDays_(last, -70) : '';
     Object.keys(all).forEach(u => { out.rev[u] = {}; Object.keys(all[u]).forEach(d => { if (d > from) out.rev[u][d] = Math.round(all[u][d]); }); });
+    // Total revenue (termasuk event) per unit per tanggal, 130 hari terakhir: dasar kontribusi (periode PLS 3 bulan).
+    const fromT = last ? addDays_(last, -130) : '';
+    Object.keys(allT).forEach(u => { out.trev[u] = {}; Object.keys(allT[u]).forEach(d => { if (d > fromT) out.trev[u][d] = Math.round(allT[u][d]); }); });
     out.revLast = last;
+    Object.keys(out.revMonth).forEach(m => { out.revMonth[m] = Math.round(out.revMonth[m]); });
   }
   // Forecast revenue reguler (FB_Reg) dari snapshot terbaru
   if (fo.length > 1) {
@@ -509,6 +520,7 @@ function computeBundle_(raw, opt) {
   String(cfg.set.Libur_Tambahan || '').split(/[,;\s]+/).forEach(s => { const d = isoDate_(s); if (d) libur.push(d); });
   const liburSet = {}; libur.forEach(d => { liburSet[d] = 1; });
   const isKerja = d => { const w = dow_(d); return w !== 0 && w !== 6 && !liburSet[d]; };
+  const kerjaMundur = d => { for (let i = 0; i < 10 && !isKerja(d); i++) d = addDays_(d, -1); return d; };
 
   // ---------- Aktual
   const dict = { bank: [], unit: [], kat: [], kel: [] };
@@ -635,14 +647,171 @@ function computeBundle_(raw, opt) {
     }
   });
 
-  // 7) RF: per Bulan + RF_Ke, baris terakhir yang menang (input baru = koreksi)
+  // 7) RF. Kalau tab RF_Pos berisi pos aktif: RF ke-1/2/3 tiap bulan dihitung per pos (persen revenue bulan
+  //    sebelumnya atau nilai tetap). Baris Input_RF yang diisi pengguna untuk Bulan + RF_Ke yang sama menggantikan
+  //    pos berjenis RF di batch itu (pos Pajak dan Rutin tetap). Tanpa RF_Pos: cara lama (total dari Input_RF).
+  const rfPos = rfPosRows_(raw.rfPos);
+  const rfSplit = rfPos.length > 0;
+  const fromClaude = r => /^claude/i.test(String(r.Diinput_Oleh || '').trim());
   const rfLatest = latestRows_(raw.inputs.Input_RF, r => monthStr_(r.Bulan, tz) + '|' + String(r.RF_Ke));
-  rfLatest.forEach(r => addFc(isoDate_(r.Tanggal, tz), 'rf', num_(r.Total), String(r.Status) === 'Final' ? 0 : 1));
+  const rfDetail = [], revBasis = {};
+  const ovr = {};
+  // Sewa di Jadwal_Rutin menggantikan pos sewa di RF_Pos (supaya tidak dihitung dua kali).
+  const jadwalSewa = jadwalRows_(raw.jadwal, tz).some(r => /sewa|rent/.test(r.jenis));
+  if (!rfSplit) {
+    rfLatest.forEach(r => addFc(isoDate_(r.Tanggal, tz), 'rf', num_(r.Total), String(r.Status) === 'Final' ? 0 : 1));
+  } else {
+    rfLatest.forEach(r => { if (!fromClaude(r)) ovr[monthStr_(r.Bulan, tz) + '|' + String(r.RF_Ke)] = r; });
+    // Revenue bulan m: aktual (Revenue_Master) + forecast reguler x koreksi + event pasti untuk hari setelah data aktual terakhir.
+    const revLast = fm.revLast || asOf;
+    const revOf = m => {
+      if (revBasis[m]) return revBasis[m].total;
+      const act = (fm.revMonth || {})[m] || 0;
+      let fcv = 0;
+      const mEnd = addDays_(addMonths_(m + '-01', 1), -1);
+      for (let d = addDays_(revLast, 1) > m + '-01' ? addDays_(revLast, 1) : m + '-01'; d <= mEnd; d = addDays_(d, 1)) {
+        Object.keys(fm.fo || {}).forEach(u => { const v = (fm.fo[u] || {})[d]; if (v != null) fcv += v * (koreksi[u] || 1); });
+        (fm.events || []).forEach(e => { if (e.def && e.date === d) fcv += e.value; });
+      }
+      revBasis[m] = { act: Math.round(act), fc: Math.round(fcv), total: Math.round(act + fcv), actTo: revLast < mEnd ? revLast : mEnd };
+      return act + fcv;
+    };
+    // Dasar "Aktual": nilai batch yang sama di bulan terakhir yang datanya sudah lengkap (keluar - masuk Kelompok itu).
+    // Jendela batch: RF ke-1 tgl 1-15, ke-2 tgl 16-25, ke-3 tgl 26-akhir bulan. Belum ada aktual -> kolom Nilai.
+    const winOf = (mm, k) => { const e = addDays_(addMonths_(mm + '-01', 1), -1); return k === 1 ? [mm + '-01', mm + '-15'] : k === 2 ? [mm + '-16', mm + '-25'] : [mm + '-26', e]; };
+    const aktualCache = {};
+    const aktualOf = (kel, m, k) => {
+      const key = kel + '|' + m + '|' + k;
+      if (aktualCache[key]) return aktualCache[key];
+      let res = null;
+      for (let j = 1; j <= 24 && !res; j++) {
+        const mm = addMonths_(m + '-01', -j).slice(0, 7);
+        const [a, b] = winOf(mm, k);
+        if (b > asOf) continue;
+        let v = 0, n = 0;
+        rows.forEach(x => { if (x.kel === kel && x.d >= a && x.d <= b) { v += x.out - x.inn; n++; } });
+        if (n) res = { v: Math.max(0, v), m: mm };
+      }
+      return (aktualCache[key] = res || { v: null, m: '' });
+    };
+    for (let m = start.slice(0, 7); m <= end.slice(0, 7); m = addMonths_(m + '-01', 1).slice(0, 7)) {
+      const last = addDays_(addMonths_(m + '-01', 1), -1);
+      const prevM = addMonths_(m + '-01', -1).slice(0, 7);
+      [1, 2, 3].forEach(k => {
+        const ov = ovr[m + '|' + k];
+        const dDef = kerjaMundur(k === 1 ? m + '-10' : k === 2 ? m + '-20' : last);
+        rfPos.filter(p => p.ke === k).forEach(p => {
+          if (ov && p.fcPos === 'rf') return;
+          if (jadwalSewa && /sewa|rent/i.test(p.pos)) return;
+          const ak = p.dasar === 'aktual' ? aktualOf(p.kel, m, k) : null;
+          const v = p.dasar === 'pct' ? p.nilai * revOf(prevM) : ak ? (ak.v != null ? ak.v : p.nilai) : p.nilai;
+          const d = p.fcPos === 'rf' && ov ? isoDate_(ov.Tanggal, tz) || dDef : dDef;
+          if (!(v > 0) || d < start || d > end) return;
+          addFc(d, p.fcPos, v, 1);
+          const basis = ak ? (ak.v != null ? 'aktual' : 'tetap') : p.dasar;
+          rfDetail.push([d, k, p.pos, p.fcPos, Math.round(v), basis, p.dasar === 'pct' ? p.nilai : null, p.dasar === 'pct' ? prevM : ak && ak.v != null ? ak.m : '']);
+        });
+        if (ov) {
+          const d = isoDate_(ov.Tanggal, tz) || dDef;
+          if (d >= start && d <= end && num_(ov.Total) > 0) {
+            addFc(d, 'rf', num_(ov.Total), String(ov.Status) === 'Final' ? 0 : 1);
+            rfDetail.push([d, k, String(ov.Status) === 'Final' ? 'RF final (Input)' : 'RF perkiraan (Input)', 'rf', Math.round(num_(ov.Total)), 'input', null, '']);
+          }
+        }
+      });
+    }
+    rfDetail.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : b[4] - a[4]));
+  }
+  const pajakDariPos = rfSplit && rfPos.some(p => p.fcPos === 'pajak');
+
+  // 7b) Jadwal_Rutin: satu baris per pos, satu kolom per bulan. Angka = bayar bulan itu pada tanggal Tgl
+  //     (lewat batas akhir bulan -> hari terakhir; libur/akhir pekan -> hari kerja sebelumnya). Kosong/0 = tidak bayar,
+  //     kecuali baris berjenis Kontribusi: kosong = dihitung otomatis dari Aturan_Kontribusi, angka = menggantikan hitungan.
+  const jadwal = jadwalRows_(raw.jadwal, tz);
+  const tglDi = (m, tgl) => kerjaMundur(addMonths_(m + '-01', 0).slice(0, 8) + pad2_(Math.min(Math.max(1, tgl || 1), Number(addDays_(addMonths_(m + '-01', 1), -1).slice(8, 10)))));
+  const jPos = j => /gaji|payroll/.test(j) ? 'gaji' : /leasing/.test(j) ? 'leasing' : /pajak|tax/.test(j) ? 'pajak' : /sewa|rent/.test(j) ? 'rf' : 'rutin';
+  const manualK = {}, akhirK = {};
+  jadwal.forEach(r => {
+    const isK = /kontribusi/.test(r.jenis);
+    const isSewa = /sewa|rent/.test(r.jenis);
+    if (isK && r.akhir) akhirK[r.pos.toLowerCase()] = r.akhir;
+    Object.keys(r.bulan).forEach(m => {
+      const v = r.bulan[m]; if (v == null) return;
+      if (r.akhir && m > r.akhir) return; // lewat Periode_Berakhir
+      if (isK) { manualK[r.pos.toLowerCase() + '|' + m] = { v: v, d: tglDi(m, r.tgl), used: false }; return; }
+      const d = tglDi(m, r.tgl);
+      if (!(v > 0) || d < start || d > end) return;
+      if (isSewa) {
+        // Sewa dibayar lewat RF: hanya dipakai bila RF dihitung per pos (RF_Pos), dan tidak bila total RF batch itu diisi di Input_RF.
+        const ke = r.tgl <= 15 ? 1 : r.tgl <= 25 ? 2 : 3;
+        if (!rfSplit || ovr[m + '|' + ke]) return;
+        addFc(d, 'rf', v, 1);
+        rfDetail.push([d, ke, r.pos, 'rf', Math.round(v), 'jadwal', null, '']);
+        return;
+      }
+      addFc(d, jPos(r.jenis), v, /leasing/.test(r.jenis) ? 0 : 1);
+    });
+  });
+  rfDetail.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : b[4] - a[4]));
+  // Kontribusi otomatis: Persen x (1 + PPN) x total revenue unit (aktual Revenue_Master, lalu forecast reguler x koreksi + event pasti).
+  const kontribusiDetail = [];
+  const revLastK = fm.revLast || asOf;
+  const revUnit = (u, a, b) => {
+    let act = 0, f = 0;
+    for (let d = a; d <= b; d = addDays_(d, 1)) {
+      if (d <= revLastK) { act += ((fm.trev || {})[u] || {})[d] || 0; continue; }
+      const v = ((fm.fo || {})[u] || {})[d]; if (v != null) f += v * (koreksi[u] || 1);
+      (fm.events || []).forEach(e => { if (e.def && e.date === d && unitOf_(e.unit) === u) f += e.value; });
+    }
+    return { act: act, fc: f };
+  };
+  kontribusiRows_(raw.kontribusi, tz).forEach(k => {
+    let pEnd = k.lastEnd;
+    for (let i = 0; i < 40 && pEnd; i++) {
+      const pStart = addDays_(pEnd, 1);
+      const pEnd2 = addDays_(addMonths_(pStart, k.bulan), -1);
+      const payM = addMonths_(pEnd2.slice(0, 7) + '-01', k.jeda).slice(0, 7);
+      const akh = akhirK[k.pos.toLowerCase()];
+      if (akh && payM > akh) break;
+      const man = manualK[k.pos.toLowerCase() + '|' + payM];
+      const d = man ? man.d : tglDi(payM, k.tgl);
+      pEnd = pEnd2;
+      if (d > end) break;
+      if (man) man.used = true;
+      if (d < start) continue;
+      const rv = revUnit(k.unit, pStart, pEnd2);
+      if (!man && k.tglPpn) {
+        // PPN dibayar terpisah dari nilai kontribusi (mis. PLS: kontribusi tgl 9, PPN tgl 14 bulan yang sama).
+        const base = (rv.act + rv.fc) * k.persen, ppnV = base * k.ppn;
+        const dP = tglDi(payM, k.tglPpn);
+        if (base > 0) addFc(d, 'rutin', base, 1);
+        kontribusiDetail.push([d, k.pos, pStart, pEnd2, Math.round(rv.act), Math.round(rv.fc), Math.round(base), 'auto']);
+        if (ppnV > 0 && dP >= start && dP <= end) {
+          addFc(dP, 'rutin', ppnV, 1);
+          kontribusiDetail.push([dP, k.pos + ' (PPN)', pStart, pEnd2, Math.round(rv.act), Math.round(rv.fc), Math.round(ppnV), 'auto']);
+        }
+        continue;
+      }
+      const v = man ? man.v : (rv.act + rv.fc) * k.persen * (1 + k.ppn);
+      if (v > 0) addFc(d, 'rutin', v, 1);
+      kontribusiDetail.push([d, k.pos, pStart, pEnd2, Math.round(rv.act), Math.round(rv.fc), Math.round(v), man ? 'manual' : 'auto']);
+    }
+  });
+  Object.keys(manualK).forEach(key => {
+    const x = manualK[key]; if (x.used || !(x.v > 0) || x.d < start || x.d > end) return;
+    addFc(x.d, 'rutin', x.v, 1);
+    const pos = (jadwal.find(r => r.pos.toLowerCase() === key.split('|')[0]) || {}).pos || key.split('|')[0];
+    kontribusiDetail.push([x.d, pos, '', '', 0, 0, Math.round(x.v), 'manual']);
+  });
+  kontribusiDetail.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
 
   // 8) Rutin: per Pos + Tanggal, baris terakhir menang. Pajak, gaji, leasing dipisah sebagai pos sendiri.
+  //    Kalau pajak sudah dihitung dari RF_Pos, perkiraan pajak buatan Claude di Input_Rutin diabaikan (supaya tidak dobel).
   latestRows_(raw.inputs.Input_Rutin, r => String(r.Pos).trim().toLowerCase() + '|' + isoDate_(r.Tanggal, tz)).forEach(r => {
     const p = String(r.Pos || '').toLowerCase();
     const pos = /pajak|pph|ppn|pb1|tax/.test(p) ? 'pajak' : /gaji|payroll|thr/.test(p) ? 'gaji' : /leasing/.test(p) ? 'leasing' : 'rutin';
+    if (pos === 'pajak' && pajakDariPos && fromClaude(r)) return;
+    if (jadwal.length && fromClaude(r)) return; // perkiraan lama Claude sudah dipindah ke Jadwal_Rutin
     addFc(isoDate_(r.Tanggal, tz), pos, num_(r.Nilai), 1);
   });
 
@@ -728,6 +897,7 @@ function computeBundle_(raw, opt) {
     method: { jeda: jeda, koreksi: koreksi, faktor: cfg.faktor, arPerHari: Math.round(arPerHari), tarikPerHari: Math.round(tarikPerHari),
       depPct: depPct, depHari: depHari, revLast: fm.revLast || '', foSnap: fm.foSnap || '', evSnap: fm.evSnap || '' },
     batasAman: batasAman || null, eventBelumPasti: Math.round(eventBelumPasti),
+    rfDetail: rfDetail, revBasis: revBasis, rfSplit: rfSplit, kontribusiDetail: kontribusiDetail,
   };
 }
 
@@ -793,6 +963,80 @@ function backcastWeekly_(rows, fm, cfg, jeda, raw, tz, isKerja, opt, asOf) {
       if (!a && f == null) return;
       out.push([w, p, f == null ? null : Math.round(f), Math.round(a), days.length]);
     });
+  }
+  return out;
+}
+
+/**
+ * Tab RF_Pos: Pos | Jenis (RF/Pajak/Rutin) | RF_Ke (1/2/3) | Dasar (Persen_Revenue/Tetap) | Nilai | Aktif (Ya/Tidak) | Catatan
+ * Persen_Revenue: Nilai = persen dari total revenue bulan sebelumnya (10,87 atau 0,1087). Tetap: Nilai = rupiah.
+ */
+function rfPosRows_(R) {
+  if (!R || R.length < 2) return [];
+  const I = headerIdx_(R[0]);
+  const out = [];
+  for (let i = 1; i < R.length; i++) {
+    const r = R[i];
+    const pos = String(r[I.Pos] || '').trim(); if (!pos) continue;
+    const aktif = String(r[I.Aktif] == null ? 'Ya' : r[I.Aktif]).trim().toLowerCase();
+    if (aktif && !/^(ya|y|yes|true|1)$/.test(aktif)) continue;
+    const ke = Number(r[I.RF_Ke]); if ([1, 2, 3].indexOf(ke) < 0) continue;
+    const j = String(r[I.Jenis] || '').trim().toLowerCase();
+    const fcPos = /pajak|tax/.test(j) ? 'pajak' : /rutin|bpjs|asuransi/.test(j) ? 'rutin' : 'rf';
+    const ds = String(r[I.Dasar] || '');
+    const dasar = /aktual|actual/i.test(ds) ? 'aktual' : /persen|%|revenue|omset/i.test(ds) ? 'pct' : 'tetap';
+    const nilai = dasar === 'pct' ? pct_(r[I.Nilai]) : num_(r[I.Nilai]);
+    const kel = I.Kelompok_Aktual != null ? String(r[I.Kelompok_Aktual] || '').trim() : '';
+    if (dasar === 'aktual' && !kel) continue;
+    if (dasar !== 'aktual' && !(nilai > 0)) continue;
+    out.push({ pos: pos, fcPos: fcPos, ke: ke, dasar: dasar, nilai: nilai, kel: kel });
+  }
+  return out;
+}
+
+/** Tab Jadwal_Rutin: Jenis | Pos | Tgl | Rekening | Periode_Berakhir | <bulan...> | Catatan. Periode_Berakhir kosong = terus berjalan. Judul bulan boleh "Jan 2027", "2027-01" atau tanggal. */
+const BULAN_ID_ = { jan: 1, feb: 2, mar: 3, apr: 4, mei: 5, may: 5, jun: 6, jul: 7, agu: 8, ags: 8, aug: 8, sep: 9, okt: 10, oct: 10, nov: 11, des: 12, dec: 12 };
+function bulanJudul_(h, tz) {
+  if (Object.prototype.toString.call(h) === '[object Date]') return monthStr_(h, tz);
+  const s = String(h == null ? '' : h).trim();
+  let m = s.match(/^(\d{4})-(\d{1,2})$/); if (m) return m[1] + '-' + pad2_(m[2]);
+  m = s.match(/^([A-Za-z]{3})[A-Za-z]*\.?\s+(\d{4})$/);
+  if (m && BULAN_ID_[m[1].toLowerCase()]) return m[2] + '-' + pad2_(BULAN_ID_[m[1].toLowerCase()]);
+  return '';
+}
+function jadwalRows_(R, tz) {
+  if (!R || R.length < 2) return [];
+  const I = headerIdx_(R[0]);
+  const cols = [];
+  R[0].forEach((h, i) => { const m = bulanJudul_(h, tz); if (m) cols.push([i, m]); });
+  const out = [];
+  for (let i = 1; i < R.length; i++) {
+    const r = R[i];
+    const pos = String(r[I.Pos] || '').trim(); if (!pos) continue;
+    const bulan = {};
+    cols.forEach(([c, m]) => { const v = r[c]; if (v === '' || v == null) return; bulan[m] = num_(v); });
+    const pb = I.Periode_Berakhir != null ? r[I.Periode_Berakhir] : '';
+    const akhir = pb === '' || pb == null ? '' : (monthStr_(pb, tz) || bulanJudul_(pb, tz));
+    out.push({ jenis: String(r[I.Jenis] || '').trim().toLowerCase(), pos: pos, tgl: Number(num_(r[I.Tgl])) || 1, bulan: bulan, akhir: akhir });
+  }
+  return out;
+}
+/** Tab Aturan_Kontribusi: Pos | Unit | Persen | PPN | Bulan_Per_Periode | Tgl_Bayar | Tgl_Bayar_PPN | Jeda_Bulan | Periode_Terakhir_Sampai | Rekening | Aktif | Catatan.
+ *  Tgl_Bayar_PPN kosong = PPN dibayar bersama kontribusi; diisi = PPN dibayar terpisah pada tanggal itu di bulan bayar yang sama. */
+function kontribusiRows_(R, tz) {
+  if (!R || R.length < 2) return [];
+  const I = headerIdx_(R[0]);
+  const out = [];
+  for (let i = 1; i < R.length; i++) {
+    const r = R[i];
+    const pos = String(r[I.Pos] || '').trim(); if (!pos) continue;
+    const aktif = String(r[I.Aktif] == null ? 'Ya' : r[I.Aktif]).trim().toLowerCase();
+    if (aktif && !/^(ya|y|yes|true|1)$/.test(aktif)) continue;
+    const lastEnd = isoDate_(r[I.Periode_Terakhir_Sampai], tz); if (!lastEnd) continue;
+    out.push({ pos: pos, unit: unitOf_(r[I.Unit]), persen: pct_(r[I.Persen]), ppn: pct_(r[I.PPN]),
+      bulan: Math.max(1, Number(num_(r[I.Bulan_Per_Periode])) || 1), tgl: Number(num_(r[I.Tgl_Bayar])) || 1,
+      jeda: Number(num_(r[I.Jeda_Bulan])) || 0, lastEnd: lastEnd,
+      tglPpn: I.Tgl_Bayar_PPN != null ? Number(num_(r[I.Tgl_Bayar_PPN])) || 0 : 0 });
   }
   return out;
 }
