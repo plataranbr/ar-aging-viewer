@@ -680,8 +680,10 @@ function computeBundle_(raw, opt) {
     // Jendela batch: RF ke-1 tgl 1-15, ke-2 tgl 16-25, ke-3 tgl 26-akhir bulan. Belum ada aktual -> kolom Nilai.
     const winOf = (mm, k) => { const e = addDays_(addMonths_(mm + '-01', 1), -1); return k === 1 ? [mm + '-01', mm + '-15'] : k === 2 ? [mm + '-16', mm + '-25'] : [mm + '-26', e]; };
     const aktualCache = {};
-    const aktualOf = (kel, m, k) => {
-      const key = kel + '|' + m + '|' + k;
+    // Kelompok_Aktual boleh lebih dari satu (pisahkan koma). Dasar "Sisa_Aktual" hanya menghitung uang keluar,
+    // supaya uang masuk yang belum dikategorikan tidak mengurangi RF.
+    const aktualOf = (kels, m, k, keluarSaja) => {
+      const key = kels.join(',') + '|' + m + '|' + k + '|' + (keluarSaja ? 1 : 0);
       if (aktualCache[key]) return aktualCache[key];
       let res = null;
       for (let j = 1; j <= 24 && !res; j++) {
@@ -689,26 +691,37 @@ function computeBundle_(raw, opt) {
         const [a, b] = winOf(mm, k);
         if (b > asOf) continue;
         let v = 0, n = 0;
-        rows.forEach(x => { if (x.kel === kel && x.d >= a && x.d <= b) { v += x.out - x.inn; n++; } });
+        rows.forEach(x => { if (kels.indexOf(x.kel.toLowerCase()) >= 0 && x.d >= a && x.d <= b) { v += keluarSaja ? x.out : x.out - x.inn; n++; } });
         if (n) res = { v: Math.max(0, v), m: mm };
       }
       return (aktualCache[key] = res || { v: null, m: '' });
     };
+    // Sewa dari Jadwal_Rutin per bulan + batch (ikut dihitung sebagai bagian RF, dipakai untuk Sisa_Aktual).
+    const sewaBatch = {};
+    jadwalRows_(raw.jadwal, tz).forEach(r => {
+      if (!/sewa|rent/.test(r.jenis)) return;
+      const ke = r.tgl <= 15 ? 1 : r.tgl <= 25 ? 2 : 3;
+      Object.keys(r.bulan).forEach(m => { const v = r.bulan[m]; if (!(v > 0) || (r.akhir && m > r.akhir)) return; sewaBatch[m + '|' + ke] = (sewaBatch[m + '|' + ke] || 0) + v; });
+    });
     for (let m = start.slice(0, 7); m <= end.slice(0, 7); m = addMonths_(m + '-01', 1).slice(0, 7)) {
       const last = addDays_(addMonths_(m + '-01', 1), -1);
       const prevM = addMonths_(m + '-01', -1).slice(0, 7);
       [1, 2, 3].forEach(k => {
         const ov = ovr[m + '|' + k];
         const dDef = kerjaMundur(k === 1 ? m + '-10' : k === 2 ? m + '-20' : last);
-        rfPos.filter(p => p.ke === k).forEach(p => {
+        let rfLain = jadwalSewa ? (sewaBatch[m + '|' + k] || 0) : 0; // pos RF lain di batch ini (untuk Sisa_Aktual)
+        const urut = rfPos.filter(p => p.ke === k && p.dasar !== 'sisa').concat(rfPos.filter(p => p.ke === k && p.dasar === 'sisa'));
+        urut.forEach(p => {
           if (ov && p.fcPos === 'rf') return;
           if (jadwalSewa && /sewa|rent/i.test(p.pos)) return;
-          const ak = p.dasar === 'aktual' ? aktualOf(p.kel, m, k) : null;
-          const v = p.dasar === 'pct' ? p.nilai * revOf(prevM) : ak ? (ak.v != null ? ak.v : p.nilai) : p.nilai;
+          const ak = p.dasar === 'aktual' || p.dasar === 'sisa' ? aktualOf(p.kels, m, k, p.dasar === 'sisa') : null;
+          let v = p.dasar === 'pct' ? p.nilai * revOf(prevM) : ak ? (ak.v != null ? ak.v : p.nilai) : p.nilai;
+          if (p.dasar === 'sisa' && ak.v != null) v = Math.max(0, ak.v - rfLain);
+          else if (p.fcPos === 'rf' && v > 0) rfLain += v;
           const d = p.fcPos === 'rf' && ov ? isoDate_(ov.Tanggal, tz) || dDef : dDef;
           if (!(v > 0) || d < start || d > end) return;
           addFc(d, p.fcPos, v, 1);
-          const basis = ak ? (ak.v != null ? 'aktual' : 'tetap') : p.dasar;
+          const basis = ak ? (ak.v != null ? (p.dasar === 'sisa' ? 'sisa' : 'aktual') : 'tetap') : p.dasar;
           rfDetail.push([d, k, p.pos, p.fcPos, Math.round(v), basis, p.dasar === 'pct' ? p.nilai : null, p.dasar === 'pct' ? prevM : ak && ak.v != null ? ak.m : '']);
         });
         if (ov) {
@@ -971,6 +984,8 @@ function backcastWeekly_(rows, fm, cfg, jeda, raw, tz, isKerja, opt, asOf) {
  * Tab RF_Pos: Pos | Jenis (RF/Pajak/Rutin) | RF_Ke (1/2/3) | Dasar (Persen_Revenue/Tetap) | Nilai | Aktif (Ya/Tidak) | Catatan
  * Persen_Revenue: Nilai = persen dari total revenue bulan sebelumnya (10,87 atau 0,1087). Tetap: Nilai = rupiah.
  */
+/** Kelompok Treasury untuk pos "Sisa_Aktual" bila kolom Kelompok_Aktual kosong: pembayaran RF yang tidak punya kategori sendiri. */
+const RF_SISA_KELOMPOK_ = 'Bayar supplier, Tarik tunai, Belum dikategorikan';
 function rfPosRows_(R) {
   if (!R || R.length < 2) return [];
   const I = headerIdx_(R[0]);
@@ -984,12 +999,14 @@ function rfPosRows_(R) {
     const j = String(r[I.Jenis] || '').trim().toLowerCase();
     const fcPos = /pajak|tax/.test(j) ? 'pajak' : /rutin|bpjs|asuransi/.test(j) ? 'rutin' : 'rf';
     const ds = String(r[I.Dasar] || '');
-    const dasar = /aktual|actual/i.test(ds) ? 'aktual' : /persen|%|revenue|omset/i.test(ds) ? 'pct' : 'tetap';
+    const dasar = /sisa/i.test(ds) && /aktual|actual/i.test(ds) ? 'sisa' : /aktual|actual/i.test(ds) ? 'aktual' : /persen|%|revenue|omset/i.test(ds) ? 'pct' : 'tetap';
     const nilai = dasar === 'pct' ? pct_(r[I.Nilai]) : num_(r[I.Nilai]);
-    const kel = I.Kelompok_Aktual != null ? String(r[I.Kelompok_Aktual] || '').trim() : '';
-    if (dasar === 'aktual' && !kel) continue;
-    if (dasar !== 'aktual' && !(nilai > 0)) continue;
-    out.push({ pos: pos, fcPos: fcPos, ke: ke, dasar: dasar, nilai: nilai, kel: kel });
+    let kel = I.Kelompok_Aktual != null ? String(r[I.Kelompok_Aktual] || '').trim() : '';
+    if (dasar === 'sisa' && !kel) kel = RF_SISA_KELOMPOK_;
+    const kels = kel.split(/[,;]/).map(x => x.trim().toLowerCase()).filter(Boolean);
+    if (dasar === 'aktual' && !kels.length) continue;
+    if (dasar !== 'aktual' && dasar !== 'sisa' && !(nilai > 0)) continue;
+    out.push({ pos: pos, fcPos: fcPos, ke: ke, dasar: dasar, nilai: nilai, kel: kel, kels: kels });
   }
   return out;
 }
